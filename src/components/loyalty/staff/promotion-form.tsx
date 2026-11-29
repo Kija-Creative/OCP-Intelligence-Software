@@ -15,7 +15,7 @@ export function PromotionForm({ studios, classTypes, maxMultiplier, tz }: { stud
   const locs = pickMany(state, { locationIds: [] })("locationIds");
   const f = (name: string, hasHint = false) => ({ id: `promo-${name}`, name, ...aria(state, name, `promo-${name}`, hasHint) });
   if (maxMultiplier < 2) {
-    return <Notice tone="warn" title="Promotions are switched off">The program's maximum multiplier is x{maxMultiplier}. Raise it to at least 2 in program settings to run a double-stamp promotion.</Notice>;
+    return <Notice tone="warn" title="Promotions are switched off">The program&apos;s maximum multiplier is x{maxMultiplier}. Raise it to at least 2 in program settings to run a double-stamp promotion.</Notice>;
   }
   return (
     <form action={action} className="space-y-4" aria-label="New promotion">

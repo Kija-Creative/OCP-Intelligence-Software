@@ -3,6 +3,7 @@ import type { Database, Queryable } from "@/lib/database/types";
 import { SYSTEM, type Actor } from "@/lib/database/actor";
 import { audit } from "@/lib/audit";
 import { sha256, verifyToken } from "@/lib/security/crypto";
+import { DEFAULT_BRANDING, mergeConfig } from "@/config/defaults";
 import type { Channel } from "./policy";
 
 /**
@@ -172,4 +173,31 @@ export async function promotionalStatus(q: Queryable, organizationId: string, me
     "select status from communication_preferences where organization_id = $1 and member_id = $2 and channel = $3 and category = 'promotional'",
     [organizationId, memberId, channel]);
   return rows[0]?.status ?? "unknown";
+}
+
+export interface UnsubscribeContext {
+  organizationName: string;
+  supportEmail: string;
+  primaryColor: string;
+  /** Already opted out of promotional messages on this channel (shown without needing another click). */
+  alreadyOptedOut: boolean;
+}
+
+/**
+ * What the public unsubscribe page may show for a VERIFIED token: the organization's public identity and
+ * whether the opt-out is already in place. Returns null when the (organization, member) pair does not
+ * exist, so a validly signed token for a deleted member reveals nothing. Read-only.
+ */
+export async function loadUnsubscribeContext(q: Queryable, p: UnsubscribePayload): Promise<UnsubscribeContext | null> {
+  const { rows } = await q.query<{ name: string; branding: unknown }>(
+    `select o.name, s.branding from organizations o join organization_settings s on s.organization_id = o.id
+      where o.id = $1 and o.status = 'active' and exists (select 1 from members m where m.id = $2 and m.organization_id = o.id)`, [p.o, p.m]);
+  if (!rows[0]) return null;
+  const b = mergeConfig(DEFAULT_BRANDING, rows[0].branding);
+  return {
+    organizationName: b.name || rows[0].name,
+    supportEmail: b.supportEmail,
+    primaryColor: b.primaryColor,
+    alreadyOptedOut: (await promotionalStatus(q, p.o, p.m, p.ch)) === "opted_out",
+  };
 }

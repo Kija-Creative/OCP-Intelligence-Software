@@ -22,7 +22,6 @@ export interface ReconcileResult { campaigns: number; events: number }
 export async function reconcileCampaignAttribution(
   db: Database, input: { organizationId: string; now?: Date; windowDays?: number },
 ): Promise<ReconcileResult> {
-  const now = input.now ?? new Date();
   const org = input.organizationId;
   const window = input.windowDays ?? DEFAULT_WINDOW_DAYS;
   const campaigns = await db.query<{ id: string }>(

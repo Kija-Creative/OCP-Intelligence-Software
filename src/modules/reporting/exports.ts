@@ -130,6 +130,50 @@ const localDate = (d: Date, tz: string) => {
   const p = localParts(d, tz);
   return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
 };
+// ---------------------------------------------------------------------------
+// Printable management views: weekly and monthly windows
+// ---------------------------------------------------------------------------
+
+export interface ReportPeriod {
+  from: Date;
+  /** Exclusive end. May be in the future for the current week / month. */
+  to: Date;
+  /** First and last LOCAL calendar day, yyyy-mm-dd. */
+  startDate: string;
+  endDate: string;
+  /** True while the period has not finished: figures are period-to-date. */
+  partial: boolean;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+/** Seven local days ending on `end` (default today). A future end date is refused. */
+export function weeklyWindow(end: string | undefined, now: Date, tz: string): ReportPeriod | { error: string } {
+  const today = localDate(now, tz);
+  const endDate = end && end.trim() !== "" ? end.trim() : today;
+  if (!DATE_RE.test(endDate) || !z.iso.date().safeParse(endDate).success) return { error: "Choose a valid end date." };
+  if (endDate > today) return { error: "The week cannot end in the future." };
+  const [y, m, d] = endDate.split("-").map(Number);
+  const from = zonedToUtc(y, m, d - 6, 0, 0, tz);
+  const to = zonedToUtc(y, m, d + 1, 0, 0, tz);
+  return { from, to, startDate: localDate(from, tz), endDate, partial: to > now };
+}
+
+/** A whole local calendar month ("2026-03", default the current month). A future month is refused. */
+export function monthlyWindow(month: string | undefined, now: Date, tz: string): ReportPeriod | { error: string } {
+  const current = localDate(now, tz).slice(0, 7);
+  const ym = month && month.trim() !== "" ? month.trim() : current;
+  const mm = MONTH_RE.exec(ym);
+  if (!mm) return { error: "Choose a valid month." };
+  if (ym > current) return { error: "That month has not started yet." };
+  const y = Number(mm[1]);
+  const m = Number(mm[2]);
+  const from = zonedToUtc(y, m, 1, 0, 0, tz);
+  const to = zonedToUtc(y, m + 1, 1, 0, 0, tz);
+  return { from, to, startDate: localDate(from, tz), endDate: localDate(new Date(to.getTime() - 1), tz), partial: to > now };
+}
+
 const pct1 = (x: number) => Math.round(x * 1000) / 10;
 const ratio = (n: number, d: number) => (d > 0 ? pct1(n / d) : null);
 
@@ -261,25 +305,34 @@ async function revenueAttribution(c: BuildCtx): Promise<Built> {
 }
 
 async function classOccupancy(c: BuildCtx): Promise<Built> {
+  // Reservations and attendance are aggregated once per class (hash aggregate) instead of joined row by row:
+  // far cheaper under row-level security than a per-class nested loop.
   const { rows } = await c.tx.query<{
     id: string; studio: string; class_type: string | null; instructor: string | null; starts_at: Date; status: string; bookable: number;
     confirmed: number; waitlisted: number; canceled: number; attended: number; no_show: number;
   }>(
-    `select c.id, l.name as studio, ct.name as class_type, i.name as instructor, c.starts_at, c.status, c.bookable_capacity as bookable,
-            count(r.id) filter (where r.status = 'confirmed')::int as confirmed,
-            count(r.id) filter (where r.status = 'waitlisted')::int as waitlisted,
-            count(r.id) filter (where r.status in ('canceled', 'late_canceled'))::int as canceled,
-            count(ae.id) filter (where ae.status = 'checked_in')::int as attended,
-            count(ae.id) filter (where ae.status = 'no_show')::int as no_show
-       from classes c
-       join locations l on l.id = c.location_id
-       left join class_types ct on ct.id = c.class_type_id
-       left join instructors i on i.id = c.instructor_id
-       left join reservations r on r.class_id = c.id
-       left join attendance_events ae on ae.reservation_id = r.id
-      where c.organization_id = $1 and c.starts_at >= $2 and c.starts_at < $3 and ($4::uuid[] is null or c.location_id = any($4::uuid[]))
-      group by c.id, l.name, ct.name, i.name
-      order by c.starts_at, l.name, c.id
+    `with cls as (
+        select c.id, c.location_id, c.class_type_id, c.instructor_id, c.starts_at, c.status, c.bookable_capacity
+          from classes c
+         where c.organization_id = $1 and c.starts_at >= $2 and c.starts_at < $3 and ($4::uuid[] is null or c.location_id = any($4::uuid[]))),
+      rs as (
+        select r.class_id,
+               count(*) filter (where r.status = 'confirmed')::int as confirmed,
+               count(*) filter (where r.status = 'waitlisted')::int as waitlisted,
+               count(*) filter (where r.status in ('canceled', 'late_canceled'))::int as canceled,
+               count(ae.id) filter (where ae.status = 'checked_in')::int as attended,
+               count(ae.id) filter (where ae.status = 'no_show')::int as no_show
+          from reservations r left join attendance_events ae on ae.reservation_id = r.id
+         where r.organization_id = $1 and r.class_id in (select id from cls) group by r.class_id)
+     select cls.id, l.name as studio, ct.name as class_type, i.name as instructor, cls.starts_at, cls.status, cls.bookable_capacity as bookable,
+            coalesce(rs.confirmed, 0)::int as confirmed, coalesce(rs.waitlisted, 0)::int as waitlisted, coalesce(rs.canceled, 0)::int as canceled,
+            coalesce(rs.attended, 0)::int as attended, coalesce(rs.no_show, 0)::int as no_show
+       from cls
+       join locations l on l.id = cls.location_id
+       left join class_types ct on ct.id = cls.class_type_id
+       left join instructors i on i.id = cls.instructor_id
+       left join rs on rs.class_id = cls.id
+      order by cls.starts_at, l.name, cls.id
       limit $5`,
     [c.org, iso(c.from), iso(c.to), c.studios ?? null, c.limit]);
   const stamp = (d: Date) => {

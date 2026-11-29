@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useForm, type FieldErrors, type Resolver } from "react-hook-form";
+import { useForm, useWatch, type FieldErrors, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import clsx from "clsx";
 import { buttonClass, Field, inputClass, Notice } from "@/components/shared/ui";
@@ -48,10 +48,10 @@ export function CampaignForm({ classes, studios, defaults, programMax, tz, restr
       bonusMultiplier: defaults.bonusMultiplier, assumedAttendancePct: 10, winBackTrigger: "days_14_30", scheduledAt: "",
     },
   });
-  const { register, handleSubmit, watch, setValue, setError, formState: { errors } } = form;
-  const objective = watch("objective");
-  const channels = watch("channels") ?? [];
-  const locationIds = watch("locationIds") ?? [];
+  const { register, handleSubmit, control, setValue, setError, formState: { errors } } = form;
+  const objective = useWatch({ control, name: "objective" });
+  const channels = useWatch({ control, name: "channels" }) ?? [];
+  const locationIds = useWatch({ control, name: "locationIds" }) ?? [];
 
   const toggle = (name: "channels" | "locationIds", value: string, current: string[]) =>
     setValue(name, (current.includes(value) ? current.filter((x) => x !== value) : [...current, value]) as never, { shouldValidate: true, shouldDirty: true });

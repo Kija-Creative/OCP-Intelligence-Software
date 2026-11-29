@@ -167,7 +167,7 @@ export function buildStampCard(i: { cycleLength: number; lifetimeStamps: number;
       const issued = i.issued.find((x) => x.ruleId === r.id && x.cycleNumber === st.currentCycle);
       const away = Math.max(0, r.milestoneStamps - st.currentCycleStamps);
       if (!reached) {
-        return { ruleId: r.id, position: r.milestoneStamps, name: r.name, rewardType: r.rewardType, state: "ahead", stampsAway: away, text: stampsAwayCopy(away, r.name) };
+        return { ruleId: r.id, position: r.milestoneStamps, name: r.name, rewardType: r.rewardType, state: "ahead", stampsAway: away, text: `${away} more stamp${away === 1 ? "" : "s"} to go` };
       }
       if (issued?.status === "available") return { ruleId: r.id, position: r.milestoneStamps, name: r.name, rewardType: r.rewardType, state: "ready", stampsAway: 0, text: "Ready: show it at the desk" };
       if (issued?.status === "redeemed") return { ruleId: r.id, position: r.milestoneStamps, name: r.name, rewardType: r.rewardType, state: "used", stampsAway: 0, text: "Used" };
@@ -188,7 +188,7 @@ export function buildStampCard(i: { cycleLength: number; lifetimeStamps: number;
       continue;
     }
     if (here[0].state === "ahead") {
-      slots.push({ position: p, state: "milestone_ahead", label: `${prefix}: reward ahead (${names}), ${stampsAwayCopy(here[0].stampsAway, names)}`, rewardType: here[0].rewardType });
+      slots.push({ position: p, state: "milestone_ahead", label: `${prefix}: reward ahead (${names}), ${here[0].stampsAway} more stamp${here[0].stampsAway === 1 ? "" : "s"} to go`, rewardType: here[0].rewardType });
       continue;
     }
     const top = SLOT_PRIORITY.find((s) => here.some((m) => m.state === s)) ?? "pending";

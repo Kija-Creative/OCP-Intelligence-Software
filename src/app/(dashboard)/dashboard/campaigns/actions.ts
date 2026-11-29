@@ -121,7 +121,11 @@ export async function runDeliveryAction(campaignId?: string): Promise<ActionStat
     const parts = Object.entries(out.dispatched).map(([k, n]) => `${n} ${k}`);
     return {
       message: parts.length ? `Delivery run finished: ${parts.join(", ")}.` : "Delivery run finished: nothing was due.",
-      details: [target.text, ...(out.completedCampaigns ? [`${out.completedCampaigns} campaign(s) completed.`] : [])],
+      details: [
+        target.text,
+        ...(out.queuedRemaining > 0 ? [`${out.queuedRemaining} message(s) are still queued for later${out.nextDueAt ? `: the next is due ${out.nextDueAt.toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}. Promotional messages are held out of quiet hours, never dropped.`] : []),
+        ...(out.completedCampaigns ? [`${out.completedCampaigns} campaign(s) completed.`] : []),
+      ],
     };
   });
   refresh(campaignId);

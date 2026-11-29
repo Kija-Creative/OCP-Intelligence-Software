@@ -101,7 +101,10 @@ describe("provider resolution never goes live by accident", () => {
   };
   const setEnv = (on: boolean) => {
     const vars = { MESSAGING_ENABLED: "true", RESEND_API_KEY: "re_k", EMAIL_FROM_ADDRESS: "a@b.test", TWILIO_ACCOUNT_SID: `AC${"a".repeat(32)}`, TWILIO_AUTH_TOKEN: "t", TWILIO_MESSAGING_SERVICE_SID: "MG1" };
-    for (const [k, v] of Object.entries(vars)) on ? (process.env[k] = v) : delete process.env[k];
+    for (const [k, v] of Object.entries(vars)) {
+      if (on) process.env[k] = v;
+      else delete process.env[k];
+    }
     resetEnvCache();
   };
 

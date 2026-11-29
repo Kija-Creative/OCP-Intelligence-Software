@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getDb } from "@/lib/database";
 import { assertStaff } from "@/lib/auth/session";
 import { PermissionError } from "@/lib/auth/permissions";
+import { logger } from "@/lib/logging/logger";
+import { LoyaltyError } from "@/modules/loyalty/service";
 import type { ActionState } from "@/components/members/action-state";
 import {
-  adjustMemberStamps, adjustmentInput, describeAdminError, exclusionInput, firstIssue, reverseMemberLedgerEntry, reversalInput, setMemberExclusion,
+  adjustMemberStamps, adjustmentInput, describeAdminError, exclusionInput, firstIssue, MemberAdminError, reverseMemberLedgerEntry, reversalInput, setMemberExclusion,
 } from "@/modules/reporting/members";
 
 /**
@@ -24,6 +26,10 @@ const field = (fd: FormData, key: string) => {
 function failure(e: unknown, fd: FormData, keys: string[]): ActionState {
   const values = Object.fromEntries(keys.map((k) => [k, field(fd, k)]));
   if (e instanceof PermissionError) return { ok: false, message: "You do not have permission to do that.", values };
+  if (!(e instanceof MemberAdminError) && !(e instanceof LoyaltyError)) {
+    // Unexpected: log the error class and database code only (never row values), show staff a safe message.
+    logger.error("member action failed", { name: e instanceof Error ? e.name : "unknown", code: (e as { code?: string })?.code });
+  }
   return { ok: false, message: describeAdminError(e), values };
 }
 

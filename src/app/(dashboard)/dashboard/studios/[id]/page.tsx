@@ -9,8 +9,8 @@ import { StudioCampaigns } from "@/components/reports/campaign-effect";
 import { StudioDetailFilters } from "@/components/reports/studio-filters";
 import { WeeklyTrendChart } from "@/components/reports/weekly-trend-chart";
 import { fmtDateTime, fmtDuration, fmtHours, fmtPct } from "@/components/reports/format";
-import { occupancyBy, occupancyHeatmap, occupancyOverview, loadOccupancyConfig, type GroupRow } from "@/modules/occupancy/service";
-import { classBadges, classList, leadTimeBuckets, loadFilterOptions, studioCampaigns, weeklyTrend } from "@/modules/reporting/studio";
+import { loadOccupancyConfig, type GroupRow } from "@/modules/occupancy/service";
+import { classBadges, classList, leadTimeBuckets, loadFilterOptions, studioAnalytics, studioCampaigns, weeklyTrend } from "@/modules/reporting/studio";
 import { UUID_RE } from "@/modules/reporting/members";
 import { addDays } from "@/lib/time";
 
@@ -36,24 +36,18 @@ export default async function StudioPage({ params, searchParams }: { params: Pro
   const base = { organizationId: ctx.org.id, from: range.from, to: range.to, now: ctx.now, locationIds: [id], instructorId: f.instructor, classTypeId: f.classType, membershipType: f.membership };
   const d = await ctx.run(async (tx) => ({
     cfg: (await loadOccupancyConfig(tx, ctx.org.id)).cfg,
-    overview: await occupancyOverview(tx, base),
-    heat: await occupancyHeatmap(tx, base),
-    byHour: await occupancyBy(tx, base, "hour"),
-    byDay: await occupancyBy(tx, base, "weekday"),
-    byInstructor: await occupancyBy(tx, base, "instructor"),
-    byType: await occupancyBy(tx, base, "class_type"),
+    analytics: await studioAnalytics(tx, base),
     lead: await leadTimeBuckets(tx, base),
     trend: await weeklyTrend(tx, { ...base, from: addDays(ctx.now, -7 * TREND_WEEKS) }),
     upcoming: await classList(tx, { organizationId: ctx.org.id, now: ctx.now, direction: "upcoming", days: 7, locationIds: [id], instructorId: f.instructor, classTypeId: f.classType }),
     campaigns: await studioCampaigns(tx, { organizationId: ctx.org.id, locationId: id }),
   }));
-  const o = d.overview;
+  const o = d.analytics.overview;
   const quiet = d.upcoming.items.filter((c) => classBadges(c, d.cfg).some((b) => b.key === "quiet"));
   const canDraft = hasPermission(ctx.session.role, "campaigns.manage");
 
-  // The occupancy module returns weekday/hour groups unordered; present Monday-first and chronological.
-  const byDay: GroupRow[] = DAY_ORDER.map((dow) => d.byDay.find((r) => r.key === String(dow))).filter((r): r is GroupRow => Boolean(r));
-  const byHour: GroupRow[] = [...d.byHour].sort((a, b) => Number(a.key) - Number(b.key));
+  // Weekdays come back Sunday-first; the studio week reads Monday-first.
+  const byDay: GroupRow[] = DAY_ORDER.map((dow) => d.analytics.byWeekday.find((r) => r.key === String(dow))).filter((r): r is GroupRow => Boolean(r));
 
   return (
     <>
@@ -68,8 +62,8 @@ export default async function StudioPage({ params, searchParams }: { params: Pro
           <section aria-labelledby="kpis" className="space-y-3">
             <h2 id="kpis" className="sr-only">Summary</h2>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <Stat label="Reserved occupancy" value={pct(o.reservedOccupancy)} hint={`Confirmed reservations ÷ bookable spots, ${num(o.totalClasses - o.canceledClasses)} classes (${num(o.canceledClasses)} canceled excluded)`} />
-              <Stat label="Attended occupancy" value={o.completedClasses ? pct(o.attendedOccupancy) : "–"} hint={`Verified check-ins ÷ bookable spots, ${num(o.completedClasses)} held classes`} />
+              <Stat label="Reserved occupancy" value={pct(o.reservedOccupancy)} hint={`Confirmed reservations ÷ bookable spots, ${num(o.totalClasses - o.canceledClasses)} class${o.totalClasses - o.canceledClasses === 1 ? "" : "es"} (${num(o.canceledClasses)} canceled excluded)`} />
+              <Stat label="Attended occupancy" value={o.completedClasses ? pct(o.attendedOccupancy) : "–"} hint={`Verified check-ins ÷ bookable spots, ${num(o.completedClasses)} held class${o.completedClasses === 1 ? "" : "es"}`} />
               <Stat label="Attendance vs reservation" value={o.completedClasses ? pct(o.attendanceToReservationRatio) : "–"} hint="Check-ins ÷ confirmed reservations on held classes" />
               <Stat label="Open spots ahead" value={num(o.availableSpotsUpcoming)} hint={`${num(o.confirmedUpcoming)} of ${num(o.bookableCapacityUpcoming)} upcoming spots reserved`} />
             </div>
@@ -90,18 +84,18 @@ export default async function StudioPage({ params, searchParams }: { params: Pro
           </Card>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card title="Reserved occupancy by weekday and hour"><Heatmap cells={d.heat} metric="reserved" /></Card>
-            <Card title="Attended occupancy by weekday and hour"><Heatmap cells={d.heat} metric="attended" /></Card>
+            <Card title="Reserved occupancy by weekday and hour"><Heatmap cells={d.analytics.heatmap} metric="reserved" /></Card>
+            <Card title="Attended occupancy by weekday and hour"><Heatmap cells={d.analytics.heatmap} metric="attended" /></Card>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card title="By hour of day"><OccupancyBars rows={byHour} labelHeader="Start hour" caption="Occupancy by class start hour" /></Card>
+            <Card title="By hour of day"><OccupancyBars rows={d.analytics.byHour} labelHeader="Start hour" caption="Occupancy by class start hour" /></Card>
             <Card title="By day of week"><OccupancyBars rows={byDay} labelHeader="Day" caption="Occupancy by day of the week" /></Card>
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <Card title="Instructor performance"><BreakdownTable rows={d.byInstructor} labelHeader="Instructor" caption="Performance by instructor" /></Card>
-            <Card title="Class type performance"><BreakdownTable rows={d.byType} labelHeader="Class type" caption="Performance by class type" /></Card>
+            <Card title="Instructor performance"><BreakdownTable rows={d.analytics.byInstructor} labelHeader="Instructor" caption="Performance by instructor" /></Card>
+            <Card title="Class type performance"><BreakdownTable rows={d.analytics.byClassType} labelHeader="Class type" caption="Performance by class type" /></Card>
           </div>
 
           <Card title="Booking lead time">

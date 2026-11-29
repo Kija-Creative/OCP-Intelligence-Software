@@ -1,6 +1,6 @@
 import type { Queryable } from "@/lib/database/types";
 import { addLocalDays, localParts, startOfLocalWeek } from "@/lib/time";
-import { listPromotions, listRewardRules, loadProgramView, type PromotionView, type ProgramView, type RewardRuleView } from "@/modules/loyalty/admin";
+import { inOrder, listPromotions, listRewardRules, loadProgramView, type PromotionView, type ProgramView, type RewardRuleView } from "@/modules/loyalty/admin";
 
 /**
  * Loyalty program overview for the management dashboard. Everything is read from the database
@@ -46,19 +46,19 @@ export async function loyaltyOverview(
   const upper = i.to < i.now ? i.to : i.now; // never chart the future
   const iso = (d: Date) => d.toISOString();
 
-  const [program, rules, promotions] = await Promise.all([
-    loadProgramView(q, org),
-    listRewardRules(q, org),
-    listPromotions(q, { organizationId: org, now: i.now }),
+  const [program, rules, promotions] = await inOrder([
+    () => loadProgramView(q, org),
+    () => listRewardRules(q, org),
+    () => listPromotions(q, { organizationId: org, now: i.now }),
   ]);
 
-  const [acct, weekly, funnel, redeemed, liability, adj] = await Promise.all([
-    q.query<{ total: number; active: number; suspended: number; closed: number; enrolled: number }>(
+  const [acct, weekly, funnel, redeemed, liability, adj] = await inOrder([
+    () => q.query<{ total: number; active: number; suspended: number; closed: number; enrolled: number }>(
       `select count(*)::int total, count(*) filter (where status = 'active')::int active, count(*) filter (where status = 'suspended')::int suspended,
               count(*) filter (where status = 'closed')::int closed, count(*) filter (where enrolled_at >= $2 and enrolled_at < $3)::int enrolled
          from loyalty_accounts where organization_id = $1`, [org, iso(i.from), iso(upper)]),
     // A stamp belongs to the week of the CLASS it was earned in (attendance time), falling back to when the entry was posted.
-    q.query<{ week: string; earned: number; bonus: number; adjustments: number }>(
+    () => q.query<{ week: string; earned: number; bonus: number; adjustments: number }>(
       `select to_char(date_trunc('week', coalesce(ae.occurred_at, l.created_at) at time zone $4), 'YYYY-MM-DD') as week,
               coalesce(sum(l.stamps) filter (where l.entry_type in ('earn', 'historical_credit')), 0)::int as earned,
               coalesce(sum(l.stamps) filter (where l.entry_type = 'bonus'), 0)::int as bonus,
@@ -66,22 +66,22 @@ export async function loyaltyOverview(
          from loyalty_ledger l left join attendance_events ae on ae.id = l.attendance_event_id
         where l.organization_id = $1 and coalesce(ae.occurred_at, l.created_at) >= $2 and coalesce(ae.occurred_at, l.created_at) < $3
         group by 1 order by 1`, [org, iso(i.from), iso(upper), i.tz]),
-    q.query<{ issued: number; redeemed: number; expired: number; voided: number; available: number }>(
+    () => q.query<{ issued: number; redeemed: number; expired: number; voided: number; available: number }>(
       `select count(*)::int issued,
               count(*) filter (where status = 'redeemed')::int redeemed,
               count(*) filter (where status = 'expired' or (status = 'available' and expires_at is not null and expires_at <= $4))::int expired,
               count(*) filter (where status = 'voided')::int voided,
               count(*) filter (where status = 'available' and (expires_at is null or expires_at > $4))::int available
          from issued_rewards where organization_id = $1 and issued_at >= $2 and issued_at < $3`, [org, iso(i.from), iso(upper), iso(i.now)]),
-    q.query<{ n: number; cost: number; retail: number }>(
+    () => q.query<{ n: number; cost: number; retail: number }>(
       `select count(*)::int n, coalesce(sum(rd.fulfillment_cost_cents), 0)::int cost, coalesce(sum(ir.retail_value_cents), 0)::int retail
          from reward_redemptions rd join issued_rewards ir on ir.id = rd.issued_reward_id
         where rd.organization_id = $1 and rd.redeemed_at >= $2 and rd.redeemed_at < $3`, [org, iso(i.from), iso(upper)]),
     // Liability: unredeemed, unexpired rewards at the cost snapshotted when each was issued.
-    q.query<{ n: number; cost: number; retail: number }>(
+    () => q.query<{ n: number; cost: number; retail: number }>(
       `select count(*)::int n, coalesce(sum(fulfillment_cost_cents), 0)::int cost, coalesce(sum(retail_value_cents), 0)::int retail
          from issued_rewards where organization_id = $1 and status = 'available' and (expires_at is null or expires_at > $2)`, [org, iso(i.now)]),
-    q.query<{ id: string; created_at: Date; first_name: string; staff: string; delta: number; reason: string }>(
+    () => q.query<{ id: string; created_at: Date; first_name: string; staff: string; delta: number; reason: string }>(
       `select sa.id, sa.created_at, m.first_name, su.full_name as staff, sa.stamps_delta as delta, sa.reason
          from staff_adjustments sa join members m on m.id = sa.member_id join staff_users su on su.id = sa.staff_user_id
         where sa.organization_id = $1 order by sa.created_at desc, sa.id limit 10`, [org]),

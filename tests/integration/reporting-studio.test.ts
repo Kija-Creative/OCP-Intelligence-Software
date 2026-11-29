@@ -1,15 +1,29 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createTestDb } from "../helpers/db";
+import { html, makeStaffContext, thrownDigest } from "./reporting-page-harness";
+import { hasPermission, type Permission } from "@/lib/auth/permissions";
+import type { StaffContext } from "@/lib/context";
 import { attend, book, makeClass, makeClassType, makeMember, makeOrg, NOW, type TestOrg } from "../helpers/fixtures";
 import type { Database } from "@/lib/database/types";
 import { withActor, type Actor } from "@/lib/database/actor";
 import { addDays, addHours, zonedToUtc } from "@/lib/time";
 import { DEFAULT_OCCUPANCY_CONFIG } from "@/config/defaults";
-import { occupancyOverview, upcomingClasses } from "@/modules/occupancy/service";
+import { occupancyBy, occupancyHeatmap, occupancyOverview, upcomingClasses } from "@/modules/occupancy/service";
 import {
-  classBadges, classInvestigation, classList, leadTimeBuckets, loadFilterOptions, studioCampaigns, studioSummaries, weeklyTrend,
+  classBadges, classInvestigation, classList, leadTimeBuckets, loadFilterOptions, studioAnalytics, studioCampaigns, studioSummaries, weeklyTrend,
 } from "@/modules/reporting/studio";
+
+// Page tests: the real pages run against the test database; only cookie/redirect plumbing is replaced.
+const pageState = vi.hoisted(() => ({ ctx: null as unknown }));
+vi.mock("@/lib/context", async (orig) => ({
+  ...(await orig<typeof import("@/lib/context")>()),
+  staffContext: async (permission?: Permission) => {
+    const c = pageState.ctx as StaffContext;
+    if (permission && !hasPermission(c.session.role, permission)) throw new Error("FORBIDDEN");
+    return c;
+  },
+}));
 
 const TZ = "America/Chicago";
 let db: Database;
@@ -117,6 +131,56 @@ describe("studio summaries", () => {
     expect(packs).toHaveLength(1);
     expect(packs[0].reservedOccupancy).toBeGreaterThan(0);
     expect(packs[0].reservedOccupancy).toBeLessThan(0.2);
+  });
+});
+
+describe("studio analytics (fast single-pass) equals the occupancy module", () => {
+  const same = (a: unknown[], b: unknown[], keyOf: (x: never) => string) => {
+    const sort = <T,>(xs: T[]) => [...xs].sort((x, y) => keyOf(x as never).localeCompare(keyOf(y as never)));
+    expect(sort(a)).toEqual(sort(b));
+  };
+  type Extra = Partial<Parameters<typeof occupancyOverview>[1]>;
+  // Resolved inside the test: the fixtures only exist once beforeAll has run.
+  const scopeFor: Record<string, () => Extra> = {
+    "all studios": () => ({}),
+    "studio A": () => ({ locationIds: [A.locId] }),
+    "studio B": () => ({ locationIds: [A.locId2] }),
+    "class type filter": () => ({ classTypeId: typeB }),
+    "instructor filter": () => ({ instructorId: instrA, locationIds: [A.locId] }),
+    "membership filter": () => ({ membershipType: "class_pack" }),
+  };
+  it.each(Object.keys(scopeFor))("overview, heatmap and every breakdown match (%s)", async (name) => {
+    const f = { organizationId: A.orgId, ...range(), ...scopeFor[name]() };
+    const mine = await studioAnalytics(db, f);
+    const { avgLeadHours, ...overview } = await occupancyOverview(db, f);
+    void avgLeadHours;
+    expect(mine.overview).toEqual(overview);
+    same(mine.heatmap, await occupancyHeatmap(db, f), (c: { dow: number; hour: number }) => `${c.dow}:${c.hour}`);
+    same(mine.byHour, await occupancyBy(db, f, "hour"), (g: { key: string }) => g.key.padStart(3, "0"));
+    same(mine.byWeekday, await occupancyBy(db, f, "weekday"), (g: { key: string }) => g.key);
+    same(mine.byInstructor, await occupancyBy(db, f, "instructor"), (g: { key: string }) => g.key);
+    same(mine.byClassType, await occupancyBy(db, f, "class_type"), (g: { key: string }) => g.key);
+  });
+
+  it("returns weekday and hour groups in numeric order and instructor groups best-first; an empty org is all zeros", async () => {
+    const mine = await studioAnalytics(db, { organizationId: A.orgId, ...range() });
+    const hours = mine.byHour.map((g) => Number(g.key));
+    expect(hours).toEqual([...hours].sort((x, y) => x - y));
+    const days = mine.byWeekday.map((g) => Number(g.key));
+    expect(days).toEqual([...days].sort((x, y) => x - y));
+    expect(mine.byInstructor.map((g) => g.reserved)).toEqual([...mine.byInstructor.map((g) => g.reserved)].sort((x, y) => y - x));
+    const empty = await studioAnalytics(db, { organizationId: randomUUID(), ...range() });
+    expect(empty.overview).toMatchObject({ totalClasses: 0, reservedOccupancy: 0, attendedOccupancy: 0, cancellationRate: 0, noShowRate: 0 });
+    expect(empty.heatmap).toEqual([]);
+    expect(empty.byInstructor).toEqual([]);
+  });
+
+  it("respects row-level security: a manager's analytics only cover their studio", async () => {
+    const asManager = await withActor(db, staff(A.users.manager), (tx) => studioAnalytics(tx, { organizationId: A.orgId, ...range() }));
+    const direct = await studioAnalytics(db, { organizationId: A.orgId, ...range(), locationIds: [A.locId] });
+    expect(asManager).toEqual(direct);
+    const other = await withActor(db, staff(B.users.owner), (tx) => studioAnalytics(tx, { organizationId: A.orgId, ...range() }));
+    expect(other.overview.totalClasses).toBe(0);
   });
 });
 
@@ -381,5 +445,98 @@ describe("filter options", () => {
     expect(o.classTypes.map((t) => t.name).sort()).toEqual(["Reformer Burn", "Signature Reformer"]);
     const b = await loadFilterOptions(db, B.orgId);
     expect(b.instructors).toEqual([]);
+  });
+});
+
+describe("dashboard pages render real data under each role", () => {
+  type Role = "owner" | "studio_manager" | "analyst";
+  const as = (role: Role) => {
+    const userId = role === "owner" ? A.users.owner : role === "studio_manager" ? A.users.manager : A.users.analyst;
+    pageState.ctx = makeStaffContext(db, { orgId: A.orgId, userId, role, locationIds: role === "studio_manager" ? [A.locId] : [], now: NOW });
+  };
+  const sp = (o: Record<string, string> = {}) => Promise.resolve(o);
+
+  it("studios index: owner sees every studio card, a studio manager only their own", async () => {
+    const { default: Page } = await import("@/app/(dashboard)/dashboard/studios/page");
+    as("owner");
+    const owner = html(await Page({ searchParams: sp() }));
+    expect(owner).toContain("Studio a");
+    expect(owner).toContain("Studio b");
+    expect(owner).toContain(`/dashboard/studios/${A.locId2}?range=28`);
+    expect(owner).toContain("Reserved occupancy");
+    as("studio_manager");
+    const manager = html(await Page({ searchParams: sp() }));
+    expect(manager).toContain("Studio a");
+    expect(manager).not.toContain("Studio b");
+    // A forged studio filter for a studio they cannot see is ignored, not honoured.
+    const forged = html(await Page({ searchParams: sp({ studio: A.locId2 }) }));
+    expect(forged).not.toContain("Studio b");
+  });
+
+  it("studio page: shows every section, honours filters, and is not found for another studio or garbage ids", async () => {
+    const { default: Page } = await import("@/app/(dashboard)/dashboard/studios/[id]/page");
+    as("owner");
+    const page = html(await Page({ params: Promise.resolve({ id: A.locId }), searchParams: sp({ range: "90" }) }));
+    for (const text of ["Weekly occupancy trend", "Reserved occupancy by weekday and hour", "By hour of day", "By day of week", "Instructor performance",
+      "Class type performance", "Booking lead time", "Upcoming quiet classes", "Campaign effectiveness", "Attendance vs reservation", "Alex R.", "Reformer Burn"]) {
+      expect(page).toContain(text);
+    }
+    expect(page).toContain("Draft campaign"); // owners hold campaigns.manage
+    const filtered = html(await Page({ params: Promise.resolve({ id: A.locId }), searchParams: sp({ instructor: instrB, classType: typeB }) }));
+    expect(filtered).toContain("Jordan T.");
+    const none = html(await Page({ params: Promise.resolve({ id: A.locId }), searchParams: sp({ instructor: randomUUID() }) }));
+    expect(none).toContain("Reserved occupancy"); // an unknown instructor id is ignored rather than trusted
+    expect(await thrownDigest(Page({ params: Promise.resolve({ id: "not-a-uuid" }), searchParams: sp() }))).toContain("404");
+    expect(await thrownDigest(Page({ params: Promise.resolve({ id: randomUUID() }), searchParams: sp() }))).toContain("404");
+    as("studio_manager");
+    expect(await thrownDigest(Page({ params: Promise.resolve({ id: A.locId2 }), searchParams: sp() }))).toContain("404");
+    expect(html(await Page({ params: Promise.resolve({ id: A.locId }), searchParams: sp() }))).toContain("Weekly occupancy trend");
+    as("analyst");
+    expect(html(await Page({ params: Promise.resolve({ id: A.locId }), searchParams: sp() }))).not.toContain("Draft campaign");
+  });
+
+  it("classes list: badges, past toggle, filters, and studio scoping", async () => {
+    const { default: Page } = await import("@/app/(dashboard)/dashboard/classes/page");
+    as("owner");
+    const up = html(await Page({ searchParams: sp() }));
+    expect(up).toContain("Quiet");
+    expect(up).toContain("Nearly full");
+    expect(up).toContain("Full");
+    expect(up).toContain(`/dashboard/classes/${upQuiet}`);
+    expect(up).toContain("Past classes");
+    const past = html(await Page({ searchParams: sp({ when: "past", days: "14" }) }));
+    expect(past).toContain(`/dashboard/classes/${pastA1}`);
+    expect(past).not.toContain(`/dashboard/classes/${upQuiet}`);
+    expect(past).not.toContain(`/dashboard/classes/${canceledClass}`);
+    expect(html(await Page({ searchParams: sp({ when: "past", days: "14", canceled: "1" }) }))).toContain(`/dashboard/classes/${canceledClass}`);
+    expect(html(await Page({ searchParams: sp({ instructor: instrB }) }))).not.toContain(`/dashboard/classes/${upQuiet}`);
+    expect(html(await Page({ searchParams: sp({ days: "9999", when: "bogus" }) }))).toContain("Next 7 days");
+    as("studio_manager");
+    const mgr = html(await Page({ searchParams: sp() }));
+    expect(mgr).toContain(`/dashboard/classes/${upQuiet}`);
+    expect(mgr).not.toContain(`/dashboard/classes/${upFullB}`);
+    expect(mgr).not.toContain("Studio b");
+  });
+
+  it("class page: investigation sections, roster only for member viewers, campaign link only for campaign managers", async () => {
+    const { default: Page } = await import("@/app/(dashboard)/dashboard/classes/[id]/page");
+    as("owner");
+    const quiet = html(await Page({ params: Promise.resolve({ id: upQuiet }) }));
+    expect(quiet).toContain("Draft a quiet-class campaign");
+    expect(quiet).toContain(`/dashboard/campaigns/new?classId=${upQuiet}`);
+    for (const text of ["Bookable spots", "Reservations", "Compared with the same slot", "Roster", "Quiet"]) expect(quiet).toContain(text);
+    const held = html(await Page({ params: Promise.resolve({ id: pastA1 }) }));
+    expect(held).toContain("Roster0"); // member names for roles with members.view
+    expect(held).toContain("When reservations were canceled");
+    expect(held).not.toContain("Draft a quiet-class campaign"); // past class: nothing to promote
+    as("analyst");
+    const analyst = html(await Page({ params: Promise.resolve({ id: pastA1 }) }));
+    expect(analyst).toContain("Member names are only shown to roles with member access");
+    expect(analyst).not.toContain("Roster0");
+    expect(html(await Page({ params: Promise.resolve({ id: upQuiet }) }))).not.toContain("Draft a quiet-class campaign");
+    as("studio_manager");
+    expect(await thrownDigest(Page({ params: Promise.resolve({ id: upFullB }) }))).toContain("404");
+    expect(await thrownDigest(Page({ params: Promise.resolve({ id: "nope" }) }))).toContain("404");
+    expect(await thrownDigest(Page({ params: Promise.resolve({ id: bClassOfOtherOrg }) }))).toContain("404");
   });
 });

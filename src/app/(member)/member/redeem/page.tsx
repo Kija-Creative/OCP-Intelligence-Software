@@ -57,7 +57,7 @@ export default async function RedeemPage({ searchParams }: { searchParams: Promi
 
         <div className="mt-6 rounded-2xl bg-brand px-3 py-5 text-white">
           <p className="text-base font-bold uppercase tracking-[0.15em] text-white/85">Short code for staff</p>
-          <p className="mt-1 break-all font-mono text-5xl font-extrabold leading-none tracking-[0.12em]" aria-label={`Short code: ${reward.redemptionCodeDisplay.split("").join(" ")}`}>
+          <p className="mt-2 whitespace-nowrap font-mono text-4xl font-extrabold leading-none tracking-[0.1em]" aria-label={`Short code: ${reward.redemptionCodeDisplay.split("").join(" ")}`}>
             {reward.redemptionCodeDisplay}
           </p>
           <p className="mt-2 text-base text-white/85">This code does not need a refresh.</p>

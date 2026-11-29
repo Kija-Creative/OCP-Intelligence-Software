@@ -10,12 +10,12 @@ export function makeAppleTestCerts(passTypeId = "pass.test.ocp", teamId = "TEAM1
   const keypair = () => {
     const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     return {
-      priv: forge.pki.privateKeyFromPem(privateKey.export({ type: "pkcs8", format: "pem" }).toString()),
+      priv: forge.pki.privateKeyFromPem(privateKey.export({ type: "pkcs8", format: "pem" }).toString()) as forge.pki.rsa.PrivateKey,
       pub: forge.pki.publicKeyFromPem(publicKey.export({ type: "spki", format: "pem" }).toString()),
       privPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
     };
   };
-  const mk = (subject: forge.pki.CertificateField[], issuer: forge.pki.CertificateField[], pub: forge.pki.PublicKey, signWith: forge.pki.PrivateKey, ca: boolean) => {
+  const mk = (subject: forge.pki.CertificateField[], issuer: forge.pki.CertificateField[], pub: forge.pki.PublicKey, signWith: forge.pki.rsa.PrivateKey, ca: boolean) => {
     const cert = forge.pki.createCertificate();
     cert.publicKey = pub;
     cert.serialNumber = Math.floor(Math.random() * 1e9).toString(16);

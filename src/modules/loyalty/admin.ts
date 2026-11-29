@@ -17,6 +17,17 @@ import { normalizeRedemptionCode } from "./rules";
 
 type StaffActor = Extract<Actor, { kind: "staff" }>;
 
+/**
+ * Runs queries one after another on a single transaction handle. A pg client executes one query at a
+ * time: issuing several at once is deprecated (and removed in pg 9), so callers that used to
+ * Promise.all over one handle use this instead.
+ */
+export async function inOrder<T extends readonly (() => Promise<unknown>)[]>(tasks: [...T]): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+  const out: unknown[] = [];
+  for (const t of tasks) out.push(await t());
+  return out as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
+}
+
 export class AdminError extends Error {
   constructor(public code: string, message: string) {
     super(message);
@@ -613,9 +624,9 @@ export async function listPromotions(tx: Queryable, i: { organizationId: string;
 
 /** Studios and class types for selectors. Studio list is RLS-scoped when run through withActor. */
 export async function listSelectorOptions(tx: Queryable, organizationId: string) {
-  const [studios, classTypes] = await Promise.all([
-    tx.query<{ id: string; name: string }>("select id, name from locations where organization_id = $1 and is_active order by name", [organizationId]),
-    tx.query<{ id: string; name: string }>("select id, name from class_types where organization_id = $1 order by name", [organizationId]),
+  const [studios, classTypes] = await inOrder([
+    () => tx.query<{ id: string; name: string }>("select id, name from locations where organization_id = $1 and is_active order by name", [organizationId]),
+    () => tx.query<{ id: string; name: string }>("select id, name from class_types where organization_id = $1 order by name", [organizationId]),
   ]);
   return { studios: studios.rows, classTypes: classTypes.rows };
 }

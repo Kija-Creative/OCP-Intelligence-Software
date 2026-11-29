@@ -8,3 +8,6 @@ create or replace view current_memberships with (security_invoker = true) as
   order by member_id,
            case status when 'active' then 1 when 'frozen' then 2 else 3 end,
            as_of desc, id;
+
+-- security_invoker view: RLS of membership_snapshots still applies to the caller; the role just needs SELECT on the view.
+grant select on current_memberships to authenticated;

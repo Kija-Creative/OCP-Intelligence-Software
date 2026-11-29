@@ -38,6 +38,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 async function Shell({ children }: { children: ReactNode }) {
   const { session, org, isDemoData } = await staffContext();
   const items = NAV.filter((n) => hasPermission(session.role, n.perm));
+  // Demonstration tools only exist for synthetic data and only for people allowed to change settings.
+  if (isDemoData && org.isDemo && hasPermission(session.role, "settings.manage")) items.push({ href: "/dashboard/demo", label: "Demo tools", perm: "settings.manage" });
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
       <aside className="no-print bg-brand text-white lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto">

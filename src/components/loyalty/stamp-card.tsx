@@ -91,7 +91,7 @@ const milestoneTone: Record<MilestoneView["state"], string> = {
   pending: "bg-white/10 text-white",
 };
 
-export function LoyaltyCard({ card, programName, accountCode, orgShortName }: { card: StampCardView; programName: string; accountCode: string; orgShortName: string }) {
+export function LoyaltyCard({ card, programName, accountCode }: { card: StampCardView; programName: string; accountCode: string }) {
   const cols = card.cycleLength <= 5 ? card.cycleLength : card.cycleLength <= 10 ? 5 : card.cycleLength <= 12 ? 6 : 7;
   const pctDone = Math.round((card.next?.fraction ?? 0) * 100);
   return (
@@ -99,14 +99,12 @@ export function LoyaltyCard({ card, programName, accountCode, orgShortName }: { 
       style={{ backgroundImage: "radial-gradient(circle at 105% -10%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 55%)" }}>
       <style>{`@keyframes ocp-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}.ocp-grow{transform-origin:left center;animation:ocp-grow 900ms cubic-bezier(.2,.8,.2,1) both}@media (prefers-reduced-motion:reduce){.ocp-grow{animation:none}}`}</style>
 
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-base font-bold uppercase tracking-[0.1em] text-white/80">{orgShortName} · {programName}</p>
-          <h2 id="card-title" className="mt-1 text-4xl font-extrabold uppercase leading-none tracking-tight">Card {card.currentCycle}</h2>
-        </div>
-        <div className="text-right">
-          <p className="text-base font-semibold uppercase tracking-wide text-white/80">Card number</p>
-          <p className="mt-0.5 rounded-lg bg-white/15 px-2.5 py-1 font-mono text-base font-bold tracking-wider">{accountCode}</p>
+      <p className="text-base font-bold uppercase tracking-[0.1em] text-white/80">{programName}</p>
+      <div className="mt-1 flex items-end justify-between gap-3">
+        <h2 id="card-title" className="text-4xl font-extrabold uppercase leading-none tracking-tight">Card {card.currentCycle}</h2>
+        <div className="shrink-0 text-right">
+          <p className="text-base font-semibold uppercase tracking-wide text-white/80">Member ID</p>
+          <p className="mt-0.5 whitespace-nowrap rounded-lg bg-white/15 px-2.5 py-1 font-mono text-base font-bold tracking-wider">{accountCode}</p>
         </div>
       </div>
 

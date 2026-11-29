@@ -1,6 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createTestDb } from "../helpers/db";
+import { html, makeStaffContext, thrownDigest } from "./reporting-page-harness";
+import { hasPermission, PermissionError, type Permission } from "@/lib/auth/permissions";
+import type { StaffContext } from "@/lib/context";
+import type { StaffSession } from "@/lib/auth/session";
+import { resetRateLimits } from "@/lib/security/rate-limit";
 import { attend, attendMany, book, enrolled, makeClass, makeClassType, makeMember, makeOrg, NOW, type TestOrg } from "../helpers/fixtures";
 import type { Database } from "@/lib/database/types";
 import { withActor, type Actor } from "@/lib/database/actor";
@@ -14,6 +19,27 @@ import {
   type MemberQuery,
 } from "@/modules/reporting/members";
 import { LoyaltyError } from "@/modules/loyalty/service";
+
+// Page and action tests: the real pages and server actions run against the test database; only request plumbing is replaced.
+const hoisted = vi.hoisted(() => ({ ctx: null as unknown, db: null as unknown, session: null as unknown }));
+vi.mock("@/lib/context", async (orig) => ({
+  ...(await orig<typeof import("@/lib/context")>()),
+  staffContext: async (permission?: Permission) => {
+    const c = hoisted.ctx as StaffContext;
+    if (permission && !hasPermission(c.session.role, permission)) throw new Error("FORBIDDEN");
+    return c;
+  },
+}));
+vi.mock("@/lib/auth/session", async (orig) => ({
+  ...(await orig<typeof import("@/lib/auth/session")>()),
+  assertStaff: async (permission: Permission) => {
+    const s = hoisted.session as StaffSession | null;
+    if (!s || !hasPermission(s.role, permission)) throw new PermissionError(permission);
+    return s;
+  },
+}));
+vi.mock("@/lib/database", () => ({ getDb: async () => hoisted.db }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 let db: Database;
 let A: TestOrg;
@@ -39,6 +65,7 @@ const factor = (key: string, points: number) => ({ key, label: `Factor ${key}`, 
 
 beforeAll(async () => {
   db = await createTestDb();
+  hoisted.db = db;
   A = await makeOrg(db);
   B = await makeOrg(db);
   ava = await makeMember(db, A.orgId, { first: "Ava", email: "ava.chen@example.test", locId: A.locId });
@@ -514,5 +541,177 @@ describe("run risk evaluation", () => {
     await runRiskEvaluation(db, { organizationId: E.orgId, staffUserId: E.users.owner, now: NOW });
     expect((await db.query<{ n: number }>("select count(*)::int n from member_risk_snapshots where organization_id = $1", [E.orgId])).rows[0].n).toBe(2);
     expect(await audits(E.orgId, "retention.risk_evaluation_run")).toHaveLength(2);
+  });
+});
+
+type Role = "owner" | "studio_manager" | "front_desk" | "analyst";
+const userFor = (role: Role) => ({ owner: A.users.owner, studio_manager: A.users.manager, front_desk: A.users.frontDeskA, analyst: A.users.analyst })[role];
+/** Signs the test in as `role` for pages (staffContext) and server actions (assertStaff). */
+function signIn(role: Role | null) {
+  if (!role) { hoisted.session = null; return; }
+  const locationIds = role === "studio_manager" || role === "front_desk" ? [A.locId] : [];
+  hoisted.ctx = makeStaffContext(db, { orgId: A.orgId, userId: userFor(role), role, locationIds, now: NOW });
+  hoisted.session = (hoisted.ctx as StaffContext).session;
+}
+const sp = (o: Record<string, string> = {}) => Promise.resolve(o);
+const form = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
+
+describe("pager", () => {
+  it("keeps filters in previous/next links, omits page=1 and disables the ends", async () => {
+    const { Pager } = await import("@/components/members/pager");
+    const { createElement } = await import("react");
+    const mid = html(createElement(Pager, { basePath: "/dashboard/members", params: { q: "ava chen", risk: "at_risk", sort: undefined }, page: 2, pageCount: 3, total: 120, pageSize: 50 }));
+    expect(mid).toContain('href="/dashboard/members?q=ava+chen&amp;risk=at_risk"'); // previous -> page 1 has no page param
+    expect(mid).toContain('href="/dashboard/members?q=ava+chen&amp;risk=at_risk&amp;page=3"');
+    expect(mid).toContain("Showing 51-100 of 120");
+    expect(mid).not.toContain("sort=");
+    const first = html(createElement(Pager, { basePath: "/dashboard/members", params: {}, page: 1, pageCount: 1, total: 0, pageSize: 50 }));
+    expect(first).toContain("No results");
+    expect(first).not.toContain("<a ");
+  });
+});
+
+describe("member pages render real data under each role", () => {
+  it("directory: search, filters and paging render; front desk gets a limited view; analysts are refused", async () => {
+    const { default: Page } = await import("@/app/(dashboard)/dashboard/members/page");
+    signIn("owner");
+    const all = html(await Page({ searchParams: sp() }));
+    expect(all).toContain(`/dashboard/members/${ava}`);
+    expect(all).toContain("Ava Chen");
+    expect(all).toContain("At risk");
+    expect(all).toContain("Not enrolled");
+    const pat = html(await Page({ searchParams: sp({ q: "Pat%" }) }));
+    expect(pat).toContain("Pat%");
+    expect(pat).not.toContain("Patrick");
+    expect(html(await Page({ searchParams: sp({ q: "zzzz-no-such" }) }))).toContain("No members match these filters");
+    expect(html(await Page({ searchParams: sp({ page: "9" }) }))).toContain("No members on this page");
+    expect(html(await Page({ searchParams: sp({ risk: "at_risk", sort: "risk" }) }))).toContain("Ava Chen");
+    signIn("front_desk");
+    const fd = html(await Page({ searchParams: sp() }));
+    expect(fd).toContain("Limited view");
+    expect(fd).toContain("Ava Chen");
+    expect(fd).not.toContain("Explainable heuristic"); // no risk badges: row-level security hides snapshots from front desk
+    expect(all).toContain("Explainable heuristic");
+    signIn("analyst");
+    await expect(Page({ searchParams: sp() })).rejects.toThrow("FORBIDDEN");
+  });
+
+  it("profile: risk factors with the disclaimer, loyalty, consent and staff actions, gated per role", async () => {
+    const { default: Page } = await import("@/app/(dashboard)/dashboard/members/[id]/page");
+    signIn("owner");
+    const owner = html(await Page({ params: Promise.resolve({ id: ava }) }));
+    for (const text of ["Not a validated churn predictor", "Factor recency", "detail for recency", "Loyalty card", "Communication consent", "Recent attendance (last 20)",
+      "Upcoming bookings", "Exclude from automated outreach", "Post adjustment", "Stamp ledger"]) expect(owner).toContain(text);
+    signIn("front_desk");
+    const fd = html(await Page({ params: Promise.resolve({ id: ava }) }));
+    expect(fd).toContain("Limited view");
+    expect(fd).not.toContain("Post adjustment");
+    expect(fd).not.toContain("Factor recency");
+    expect(fd).toContain("needs the loyalty adjustment permission");
+    signIn("studio_manager");
+    expect(html(await Page({ params: Promise.resolve({ id: ava }) }))).toContain("Post adjustment");
+    signIn("analyst");
+    await expect(Page({ params: Promise.resolve({ id: ava }) })).rejects.toThrow("FORBIDDEN");
+    signIn("owner");
+    expect(await thrownDigest(Page({ params: Promise.resolve({ id: otherOrgMember }) }))).toContain("404");
+    expect(await thrownDigest(Page({ params: Promise.resolve({ id: "x" }) }))).toContain("404");
+    expect(await thrownDigest(Page({ params: Promise.resolve({ id: randomUUID() }) }))).toContain("404");
+  });
+
+  it("an excluded member shows the exclusion banner and the opposite action", async () => {
+    const { default: Page } = await import("@/app/(dashboard)/dashboard/members/[id]/page");
+    const m = await makeMember(db, A.orgId, { first: "Banner" });
+    await setMemberExclusion(db, { organizationId: A.orgId, memberId: m, excluded: true, reason: "Prefers no outreach", staffUserId: A.users.owner });
+    signIn("owner");
+    const page = html(await Page({ params: Promise.resolve({ id: m }) }));
+    expect(page).toContain("Excluded from automated outreach");
+    expect(page).toContain("Prefers no outreach");
+    expect(page).toContain("Allow automated outreach again");
+  });
+
+  it("retention: classification, flagged members with factor breakdowns, run button for managers only, names hidden without member access", async () => {
+    const { default: Page } = await import("@/app/(dashboard)/dashboard/retention/page");
+    signIn("owner");
+    const owner = html(await Page({ searchParams: sp() }));
+    for (const text of ["not a validated churn predictor", "Run risk evaluation now", "Factor breakdown", "Factor recency", "Classification history", "How the score works", "Ava Chen", "Configured · rules v1"]) expect(owner).toContain(text);
+    expect(html(await Page({ searchParams: sp({ risk: "declining" }) }))).not.toContain("Ava Chen");
+    expect(html(await Page({ searchParams: sp({ studio: A.locId, classType: randomUUID(), risk: "'; drop" }) }))).toContain("Members to look at");
+    signIn("analyst");
+    const analyst = html(await Page({ searchParams: sp() }));
+    expect(analyst).not.toContain("Run risk evaluation now");
+    expect(analyst).toContain("needs the campaign management permission");
+    expect(analyst).not.toContain("Ava Chen");
+    expect(analyst).toContain("Member names are hidden");
+    signIn("front_desk");
+    await expect(Page({ searchParams: sp() })).rejects.toThrow("FORBIDDEN");
+  });
+});
+
+describe("server actions (permission, validation, ownership, audit)", () => {
+  it("exclusion: managers can; front desk, analysts and signed-out users cannot; bad input is explained and refilled", async () => {
+    const { setExclusionAction } = await import("@/app/(dashboard)/dashboard/members/actions");
+    const m = await makeMember(db, A.orgId, { first: "ActionExcl" });
+    const input = { memberId: m, excluded: "true", reason: "Requested by the member" };
+    for (const role of ["front_desk", "analyst", null] as const) {
+      signIn(role);
+      expect(await setExclusionAction(null, form(input))).toMatchObject({ ok: false, message: "You do not have permission to do that." });
+    }
+    expect((await db.query("select excluded from members where id = $1", [m])).rows[0]).toEqual({ excluded: false });
+    signIn("studio_manager");
+    const bad = await setExclusionAction(null, form({ ...input, reason: "x" }));
+    expect(bad).toMatchObject({ ok: false, values: { reason: "x" } });
+    expect(bad?.message).toMatch(/at least 3 characters/);
+    expect(await setExclusionAction(null, form({ ...input, memberId: "not-a-uuid" }))).toMatchObject({ ok: false, message: "Invalid identifier." });
+    expect(await setExclusionAction(null, form({ ...input, memberId: otherOrgMember }))).toMatchObject({ ok: false, message: "Member not found." });
+    expect(await setExclusionAction(null, form(input))).toEqual({ ok: true, message: "Member excluded from automated outreach." });
+    expect((await audits(A.orgId, "member.exclusion_changed")).some((l) => l.entity_id === m && l.actor_user_id === A.users.manager)).toBe(true);
+    expect(await setExclusionAction(null, form({ ...input, excluded: "false", reason: "Member changed their mind" }))).toMatchObject({ ok: true, message: expect.stringContaining("eligible") });
+    expect((await db.query("select excluded from members where id = $1", [m])).rows[0]).toEqual({ excluded: false });
+  });
+
+  it("stamp adjustment and reversal: permission, validation, balance rules and success messages", async () => {
+    const { adjustStampsAction, reverseEntryAction } = await import("@/app/(dashboard)/dashboard/members/actions");
+    const m = await makeMember(db, A.orgId, { first: "ActionStamps" });
+    await enrolled(db, A.orgId, m);
+    for (const role of ["front_desk", "analyst", null] as const) {
+      signIn(role);
+      expect(await adjustStampsAction(null, form({ memberId: m, stamps: "2", reason: "Goodwill gesture" }))).toMatchObject({ ok: false, message: "You do not have permission to do that." });
+    }
+    signIn("studio_manager");
+    expect(await adjustStampsAction(null, form({ memberId: m, stamps: "0", reason: "Goodwill gesture" }))).toMatchObject({ ok: false, message: "Enter a non-zero number of stamps.", values: { stamps: "0" } });
+    expect(await adjustStampsAction(null, form({ memberId: m, stamps: "-1", reason: "Goodwill gesture" }))).toMatchObject({ ok: false, message: "That would take the stamp total below zero." });
+    expect(await adjustStampsAction(null, form({ memberId: m, stamps: "2", reason: "no" }))).toMatchObject({ ok: false });
+    const notEnrolled = await makeMember(db, A.orgId);
+    expect(await adjustStampsAction(null, form({ memberId: notEnrolled, stamps: "1", reason: "Welcome gift" }))).toMatchObject({ ok: false, message: "This member is not enrolled in the loyalty program." });
+    const ok = await adjustStampsAction(null, form({ memberId: m, stamps: "3", reason: "Goodwill gesture" }));
+    expect(ok).toEqual({ ok: true, message: "Adjustment recorded. Lifetime stamps are now 3." });
+    const entry = (await db.query<{ id: string }>("select id from loyalty_ledger where member_id = $1", [m])).rows[0].id;
+
+    signIn("front_desk");
+    expect(await reverseEntryAction(null, form({ memberId: m, entryId: entry, reason: "Mistake was made" }))).toMatchObject({ ok: false, message: "You do not have permission to do that." });
+    signIn("studio_manager");
+    expect(await reverseEntryAction(null, form({ memberId: m, entryId: randomUUID(), reason: "Mistake was made" }))).toMatchObject({ ok: false, message: "That ledger entry was not found for this member." });
+    expect(await reverseEntryAction(null, form({ memberId: m, entryId: entry, reason: "" }))).toMatchObject({ ok: false });
+    expect(await reverseEntryAction(null, form({ memberId: m, entryId: entry, reason: "Mistake was made" }))).toEqual({ ok: true, message: "Entry reversed. Lifetime stamps are now 0." });
+    expect(await reverseEntryAction(null, form({ memberId: m, entryId: entry, reason: "Mistake was made" }))).toMatchObject({ ok: false, message: "That entry has already been reversed." });
+  });
+
+  it("risk evaluation: campaign managers can run it and see counts; others cannot; repeated clicks are throttled", async () => {
+    const { runRiskEvaluationAction } = await import("@/app/(dashboard)/dashboard/retention/actions");
+    resetRateLimits();
+    for (const role of ["analyst", "front_desk", null] as const) {
+      signIn(role);
+      expect(await runRiskEvaluationAction()).toMatchObject({ ok: false, message: "You do not have permission to run the risk evaluation." });
+    }
+    signIn("studio_manager");
+    const before = (await audits(A.orgId, "retention.risk_evaluation_run")).length;
+    const res = await runRiskEvaluationAction();
+    expect(res?.ok).toBe(true);
+    expect(res?.message).toMatch(/^Evaluated \d+ members as of \d{4}-\d{2}-\d{2}: \d+ at risk, \d+ declining, \d+ inactive, \d+ healthy, \d+ insufficient history\.$/);
+    expect((await audits(A.orgId, "retention.risk_evaluation_run")).length).toBe(before + 1);
+    await runRiskEvaluationAction();
+    await runRiskEvaluationAction();
+    expect(await runRiskEvaluationAction()).toMatchObject({ ok: false, message: expect.stringContaining("Risk was just evaluated") });
+    resetRateLimits();
   });
 });

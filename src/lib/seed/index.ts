@@ -39,6 +39,10 @@ export async function seedDemoDataset(db: Database, opts: SeedOptions): Promise<
     });
     if (out.ok) redeemed++;
   }
+  // Fresh planner statistics after the bulk load: without this, the first RLS-filtered analytics queries chose bad plans
+  // (one went from 12.6 s to 0.4 s after ANALYZE).
+  await db.query("analyze");
+
   // Derived intelligence, produced by the real engines (never hand-written).
   await evaluateMemberRisk(db, { organizationId: orgId, now: opts.now });
   await snapshotOccupancy(db, { organizationId: orgId, now: opts.now });

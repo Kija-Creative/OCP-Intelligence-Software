@@ -7,3 +7,15 @@ export interface ActionState {
   /** Server-side validation problems keyed by form field path (e.g. "weights.recency"). */
   fieldErrors?: Record<string, string>;
 }
+
+/** Server-rendered template preview for the template editor. */
+export interface TemplatePreviewResult {
+  ok: boolean;
+  /** Blocking problems (unknown variables, wrong channel fields). The version cannot be saved while any exist. */
+  errors: string[];
+  warnings: string[];
+  subject?: string;
+  body?: string;
+  characters?: number;
+  smsSegments?: number;
+}

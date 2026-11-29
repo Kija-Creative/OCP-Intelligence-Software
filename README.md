@@ -1,36 +1,35 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# OCP Intelligence
 
-## Getting Started
+Multi-tenant fitness **loyalty, retention, occupancy-optimisation and revenue-intelligence** platform by **Kija Creative**. First tenant: **Oak Cliff Pilates** (three Dallas studios). Arketa stays the system of record; OCP Intelligence supplements it.
 
-First, run the development server:
+> **Honest status:** a complete, tested *demonstration* build. It has **not** been connected to a live Arketa account, Supabase project, Vercel, Resend, Twilio or Apple/Google Wallet (no credentials or network access were available). Mock vs live is labelled everywhere in the UI. See `IMPLEMENTATION_STATUS.md` for exactly what is verified and what remains.
 
+## What it does
+* **Loyalty**: digital stamp cards (verified attendance only), milestone rewards, double-stamp promotions, staff redemption desk with simultaneous-scan protection, append-only ledger with compensating corrections.
+* **Retention**: explainable 0-100 risk score against each member's own attendance rhythm (not a validated churn predictor).
+* **Occupancy**: reserved vs attended occupancy, heatmaps, quiet-class detection and a bonus-stamp campaign engine.
+* **Campaigns**: lifecycle with manual approval, explained recipient eligibility, randomised holdouts, budgets, consent/frequency/quiet-hours enforcement, capacity re-check at send time, holdout-based lift reporting with honest reliability labels.
+* **Integrations**: Arketa read-only provider (only the spec-verified route hard-coded; mapping explicit), CSV import, sync engine with checkpoints/backoff, Resend/Twilio adapters + signed webhooks, Apple/Google Wallet.
+
+## Quick start (demonstration mode: no accounts needed)
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev            # http://localhost:3000, first request seeds ~28 s of synthetic data
 ```
+Open `/login` and pick a demo account (Owner, Administrator, Manager, Front desk, Analyst). The member portal is reached from the **Demo tools** page (public enrollment) or the *Demo members* list on `/member/signed-out`. Demo auth and data exist only outside production or with `DEMO_MODE=true`; a production build with no auth provider shows "Sign-in is not configured".
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Scripts
+| | |
+|---|---|
+| `npm run lint` / `typecheck` / `test` / `build` | quality gates (all must pass) |
+| `npm run test:pg` | the integration suite on a real Postgres (`TEST_DATABASE_URL`): true concurrent connections |
+| `npm run test:e2e` | Playwright (desktop + mobile) against the production build in demo mode |
+| `npm run db:migrate` · `db:seed` · `db:reset` | migrations; synthetic seed (development only); rebuild local demo DB |
+| `npm run org:create` | bootstrap a real tenant (production first-run / new customer) |
+| `npm run job:run` | worker entry for the durable job queue |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Documentation map
+`IMPLEMENTATION_STATUS.md` (read first) · `CLAUDE.md` (project rules) · `ARCHITECTURE.md` · `DATABASE.md` · `INTEGRATIONS.md` · `BUSINESS_RULES.md` · `SECURITY.md` · `TESTING.md` · `DEPLOYMENT.md` · `COST_MODEL.md` · `docs/` (staff guide, activation checklist, pilot plan, CSV formats, executive reporting).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Safety posture
+No real customer messages, no writes to Arketa, no purchases, no real member data during development. Live behaviour requires explicit configuration: `LIVE_ARKETA_ENABLED`, `MESSAGING_ENABLED` + a live connection + credentials (+ the per-organization promotional switch), `WALLET_LIVE_ENABLED` + credentials.

@@ -4,7 +4,7 @@ import { formatLocal } from "@/lib/time";
 import { Badge, ButtonLink, Card, EmptyState, ErrorState, Meter, Notice, PageHeader, Stat, money, num, pct, tableClass } from "@/components/shared/ui";
 import { RangeForm } from "@/components/loyalty/staff/range-form";
 import { StampsChart } from "@/components/loyalty/staff/stamps-chart";
-import { REWARD_TYPE_LABELS, listSelectorOptions, type PromotionPhase } from "@/modules/loyalty/admin";
+import { REWARD_TYPE_LABELS, inOrder, listSelectorOptions, type PromotionPhase } from "@/modules/loyalty/admin";
 import { loyaltyOverview } from "@/modules/reporting/loyalty";
 
 export const metadata = { title: "Loyalty" };
@@ -32,9 +32,9 @@ export default async function LoyaltyPage({ searchParams }: { searchParams: Prom
   }
   async function load() {
     return ctx.run(async (tx) => {
-      const [o, opts] = await Promise.all([
-        loyaltyOverview(tx, { organizationId: ctx.org.id, from: range.from, to: range.to, now: ctx.now, tz }),
-        listSelectorOptions(tx, ctx.org.id),
+      const [o, opts] = await inOrder([
+        () => loyaltyOverview(tx, { organizationId: ctx.org.id, from: range.from, to: range.to, now: ctx.now, tz }),
+        () => listSelectorOptions(tx, ctx.org.id),
       ]);
       return { o, opts };
     });

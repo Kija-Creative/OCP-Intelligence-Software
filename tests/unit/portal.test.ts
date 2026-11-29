@@ -34,6 +34,7 @@ describe("stamp card view model", () => {
     expect(c.slots[6].label).toContain("still to earn");
     expect(c.milestones.map((m) => [m.name, m.state])).toEqual([["Complimentary grip socks", "ready"], ["Guest pass", "ahead"]]);
     expect(c.milestones[0].text).toContain("show it at the desk");
+    expect(c.milestones[1].text).toBe("4 more stamps to go");
     expect(c.next).toMatchObject({ name: "Guest pass", stampsAway: 4 });
     expect(c.next?.fraction).toBeCloseTo(0.2, 5); // 1 of the 5 stamps between the two rewards
   });

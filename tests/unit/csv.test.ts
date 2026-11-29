@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { csvCell, exportQuerySchema, neutralizeFormula, resolveExportRange, toCsv } from "@/modules/reporting/exports";
+import { csvCell, exportQuerySchema, monthlyWindow, neutralizeFormula, resolveExportRange, toCsv, weeklyWindow } from "@/modules/reporting/exports";
 
 describe("CSV escaping", () => {
   it("leaves plain text, empty and null cells alone", () => {
@@ -116,5 +116,45 @@ describe("export range resolution", () => {
   it("rejects an inverted or over-long range", () => {
     expect(resolveExportRange({ from: "2026-03-11", to: "2026-03-01" }, now, tz)).toHaveProperty("error");
     expect(resolveExportRange({ from: "2024-01-01", to: "2026-03-01" }, now, tz)).toHaveProperty("error");
+  });
+});
+
+describe("management report windows", () => {
+  const tz = "America/Chicago";
+  const now = new Date("2026-03-11T16:00:00Z"); // Wednesday 11:00 CDT
+
+  it("a week is seven local days ending on the chosen date, defaulting to today and flagged partial", () => {
+    const w = weeklyWindow(undefined, now, tz);
+    if ("error" in w) throw new Error(w.error);
+    expect([w.startDate, w.endDate]).toEqual(["2026-03-05", "2026-03-11"]);
+    expect(w.partial).toBe(true);
+    expect((w.to.getTime() - w.from.getTime()) / 3_600_000).toBe(7 * 24 - 1); // US DST began on 2026-03-08: a calendar week is 167 h
+  });
+
+  it("a finished week is not partial; a week spanning the DST change is still 7 calendar days", () => {
+    const done = weeklyWindow("2026-03-01", now, tz);
+    if ("error" in done) throw new Error(done.error);
+    expect(done.partial).toBe(false);
+    const dst = weeklyWindow("2026-03-10", now, tz); // 2026-03-04..10 crosses US DST on 03-08
+    if ("error" in dst) throw new Error(dst.error);
+    expect([dst.startDate, dst.endDate]).toEqual(["2026-03-04", "2026-03-10"]);
+    expect((dst.to.getTime() - dst.from.getTime()) / 3_600_000).toBe(7 * 24 - 1);
+  });
+
+  it("a month is the whole local calendar month, current month partial", () => {
+    const m = monthlyWindow("2026-02", now, tz);
+    if ("error" in m) throw new Error(m.error);
+    expect([m.startDate, m.endDate, m.partial]).toEqual(["2026-02-01", "2026-02-28", false]);
+    const cur = monthlyWindow(undefined, now, tz);
+    if ("error" in cur) throw new Error(cur.error);
+    expect([cur.startDate, cur.endDate, cur.partial]).toEqual(["2026-03-01", "2026-03-31", true]);
+    const dec = monthlyWindow("2025-12", now, tz);
+    if ("error" in dec) throw new Error(dec.error);
+    expect(dec.endDate).toBe("2025-12-31");
+  });
+
+  it("rejects malformed and future periods", () => {
+    for (const bad of ["2026-3-1", "yesterday", "2026-02-30", "2027-01-01"]) expect(weeklyWindow(bad, now, tz)).toHaveProperty("error");
+    for (const bad of ["2026-13", "2026-3", "march", "2027-01"]) expect(monthlyWindow(bad, now, tz)).toHaveProperty("error");
   });
 });

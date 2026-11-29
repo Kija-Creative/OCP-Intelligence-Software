@@ -60,7 +60,8 @@ describe("Twilio SMS adapter (shape-tested double: not run against the real serv
     expect(Object.fromEntries(form)).toMatchObject({ To: "+12145550100", MessagingServiceSid: "MG1", Body: "Hi", StatusCallback: "https://app.test/api/webhooks/twilio/x" });
   });
   it("a recipient who opted out (21610) is a permanent failure, 5xx/429 are retryable", async () => {
-    const mk = (status: number, code?: number) => new TwilioSmsProvider({ accountSid: sid, authToken: "tok", messagingServiceSid: "MG1", fetchImpl: fetchReturning(status, { code }).impl }).send(sms).catch((e) => e as ProviderError);
+    const mk = (status: number, code?: number) => new TwilioSmsProvider({ accountSid: sid, authToken: "tok", messagingServiceSid: "MG1", fetchImpl: fetchReturning(status, { code }).impl }).send(sms).then(
+      () => { throw new Error("expected the send to fail"); }, (e: unknown) => e as ProviderError);
     const optOut = await mk(400, 21610);
     expect(optOut.retryable).toBe(false);
     expect(optOut.message).toMatch(/opted out/);

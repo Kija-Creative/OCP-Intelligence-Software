@@ -1,5 +1,5 @@
 import type { Queryable } from "@/lib/database/types";
-import { loadOccupancyConfig, reservedOccupancy, type OccupancyFilters } from "@/modules/occupancy/service";
+import { loadOccupancyConfig, reservedOccupancy, type GroupRow, type HeatCell, type OccupancyFilters } from "@/modules/occupancy/service";
 import type { OccupancyConfig } from "@/config/defaults";
 import { campaignResults, type CampaignResults } from "@/modules/attribution/service";
 import { addDays, localParts, startOfLocalWeek } from "@/lib/time";
@@ -31,7 +31,14 @@ export async function loadFilterOptions(q: Queryable, organizationId: string): P
 // Shared SQL: per-class facts restricted to the filters
 // ---------------------------------------------------------------------------
 
-/** Appends the filter parameters and returns the `cs` CTE (one row per class). */
+/**
+ * Appends the filter parameters and returns the `cs` CTE (one row per class).
+ *
+ * Counts come from per-class LATERAL subqueries (index lookups on reservations(class_id, ...) and
+ * attendance_events(class_id)) instead of joining reservations to attendance and grouping: on the
+ * demo dataset (3k classes, 18k reservations) that is ~50 ms instead of 5-15 s, and the result is
+ * identical (see the parity tests against `occupancyOverview` / `occupancyBy`).
+ */
 function classFactsCte(f: OccupancyFilters, tz: string, params: unknown[]): string {
   const p = (v: unknown) => (params.push(v), `$${params.length}`);
   const where = [
@@ -43,20 +50,26 @@ function classFactsCte(f: OccupancyFilters, tz: string, params: unknown[]): stri
   if (f.instructorId) where.push(`c.instructor_id = ${p(f.instructorId)}`);
   if (f.classTypeId) where.push(`c.class_type_id = ${p(f.classTypeId)}`);
   // The membership filter narrows which reservations count, never which classes exist.
-  const memb = f.membershipType ? ` and r.payment_type = ${p(f.membershipType)}` : "";
+  const membR = f.membershipType ? ` and r.payment_type = ${p(f.membershipType)}` : "";
+  const attFrom = f.membershipType
+    ? `attendance_events a join reservations rr on rr.id = a.reservation_id and rr.payment_type = $${params.length}`
+    : "attendance_events a";
   const tzp = p(tz);
   return `cs as (
-    select c.id as class_id, c.location_id, c.starts_at, c.status, c.bookable_capacity as bookable,
+    select c.id as class_id, c.location_id, c.class_type_id, c.instructor_id, c.starts_at, c.status, c.bookable_capacity as bookable,
+           extract(dow from c.starts_at at time zone ${tzp})::int as dow,
+           extract(hour from c.starts_at at time zone ${tzp})::int as hour,
            date_trunc('week', c.starts_at at time zone ${tzp})::date::text as week_start,
-           count(r.id) filter (where r.status = 'confirmed') as confirmed,
-           count(r.id) filter (where r.status in ('canceled', 'late_canceled')) as canceled,
-           count(ae.id) filter (where ae.status = 'checked_in') as attended,
-           count(ae.id) filter (where ae.status = 'no_show') as no_show
+           rs.confirmed, rs.canceled, att.attended, att.no_show
       from classes c
-      left join reservations r on r.class_id = c.id${memb}
-      left join attendance_events ae on ae.reservation_id = r.id
+      left join lateral (
+           select (count(*) filter (where r.status = 'confirmed'))::int as confirmed,
+                  (count(*) filter (where r.status in ('canceled', 'late_canceled')))::int as canceled
+             from reservations r where r.class_id = c.id${membR}) rs on true
+      left join lateral (
+           select (count(*) filter (where a.status = 'checked_in'))::int as attended, (count(*) filter (where a.status = 'no_show'))::int as no_show
+             from ${attFrom} where a.class_id = c.id and a.reservation_id is not null) att on true
      where ${where.join(" and ")}
-     group by c.id
   )`;
 }
 
@@ -161,6 +174,108 @@ export async function weeklyTrend(q: Queryable, f: OccupancyFilters): Promise<Tr
     weekStart: r.week_start, classes: r.classes, reserved: reservedOccupancy(r.confirmed, r.bookable),
     attended: reservedOccupancy(r.attended, r.bookable), partial: r.week_start === thisWeek,
   }));
+}
+
+// ---------------------------------------------------------------------------
+// Studio performance: overview, heatmap and breakdowns from one pass over the classes
+// ---------------------------------------------------------------------------
+
+export interface StudioOverview {
+  totalClasses: number;
+  canceledClasses: number;
+  completedClasses: number;
+  upcomingClasses: number;
+  reservedOccupancy: number;
+  attendedOccupancy: number;
+  availableSpotsUpcoming: number;
+  bookableCapacityUpcoming: number;
+  confirmedUpcoming: number;
+  cancellationRate: number;
+  noShowRate: number;
+  attendanceToReservationRatio: number;
+}
+
+export interface StudioAnalytics {
+  overview: StudioOverview;
+  heatmap: HeatCell[];
+  byHour: GroupRow[];
+  byWeekday: GroupRow[];
+  byInstructor: GroupRow[];
+  byClassType: GroupRow[];
+}
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/**
+ * Everything the studio performance page needs besides the trend and lead time, computed from one
+ * per-class CTE. Definitions and output shapes match `occupancyOverview`, `occupancyHeatmap` and
+ * `occupancyBy` (held, non-canceled classes for the breakdowns; bookable capacity in every
+ * denominator); tests assert that equality. Weekday and hour groups are returned in numeric order
+ * (the occupancy module does not sort them), instructor and class type groups by reserved
+ * occupancy, highest first.
+ */
+export async function studioAnalytics(q: Queryable, f: OccupancyFilters): Promise<StudioAnalytics> {
+  const { tz } = await loadOccupancyConfig(q, f.organizationId);
+  const params: unknown[] = [];
+  const cte = classFactsCte(f, tz, params);
+  const now = `$${params.push(f.now.toISOString())}::timestamptz`;
+  const ov = await q.query<Record<string, number>>(
+    `with ${cte}
+     select count(*)::int total, (count(*) filter (where status = 'canceled'))::int canceled,
+            (count(*) filter (where status <> 'canceled' and starts_at < ${now}))::int completed,
+            (count(*) filter (where status <> 'canceled' and starts_at >= ${now}))::int upcoming,
+            coalesce(sum(confirmed) filter (where status <> 'canceled'), 0)::int confirmed_all,
+            coalesce(sum(bookable) filter (where status <> 'canceled'), 0)::int bookable_all,
+            coalesce(sum(attended) filter (where status <> 'canceled' and starts_at < ${now}), 0)::int attended_done,
+            coalesce(sum(no_show) filter (where status <> 'canceled' and starts_at < ${now}), 0)::int noshow_done,
+            coalesce(sum(bookable) filter (where status <> 'canceled' and starts_at < ${now}), 0)::int bookable_done,
+            coalesce(sum(confirmed) filter (where status <> 'canceled' and starts_at < ${now}), 0)::int confirmed_done,
+            coalesce(sum(bookable) filter (where status = 'scheduled' and starts_at >= ${now}), 0)::int bookable_up,
+            coalesce(sum(confirmed) filter (where status = 'scheduled' and starts_at >= ${now}), 0)::int confirmed_up,
+            coalesce(sum(canceled) filter (where status <> 'canceled'), 0)::int canceled_res
+       from cs`, params);
+  const r = ov.rows[0];
+
+  // grouping() bit mask (dow=8, hour=4, instructor=2, class type=1; a set bit = column NOT in the grouping set)
+  const agg = await q.query<{
+    g: number; dow: number | null; hour: number | null; instructor_id: string | null; class_type_id: string | null;
+    classes: number; confirmed: number; attended: number; no_show: number; bookable: number; canceled: number;
+  }>(
+    `with ${cte}
+     select grouping(dow, hour, instructor_id, class_type_id)::int as g, dow, hour, instructor_id, class_type_id,
+            count(*)::int as classes, coalesce(sum(confirmed), 0)::int as confirmed, coalesce(sum(attended), 0)::int as attended,
+            coalesce(sum(no_show), 0)::int as no_show, coalesce(sum(bookable), 0)::int as bookable, coalesce(sum(canceled), 0)::int as canceled
+       from cs where status <> 'canceled' and starts_at < ${now}
+      group by grouping sets ((dow, hour), (hour), (dow), (instructor_id), (class_type_id))`, params);
+  const names = new Map<string, string>();
+  for (const t of ["instructors", "class_types"] as const) {
+    const rows = await q.query<{ id: string; name: string }>(`select id, name from ${t} where organization_id = $1`, [f.organizationId]);
+    for (const n of rows.rows) names.set(n.id, n.name);
+  }
+
+  type Agg = (typeof agg.rows)[number];
+  const toGroup = (a: Agg, key: string, label: string): GroupRow => ({
+    key, label, classes: a.classes, reserved: reservedOccupancy(a.confirmed, a.bookable), attended: reservedOccupancy(a.attended, a.bookable),
+    cancellationRate: safeRate(a.canceled, a.confirmed + a.canceled), noShowRate: safeRate(a.no_show, a.attended + a.no_show),
+  });
+  const set = (g: number) => agg.rows.filter((a) => a.g === g);
+  const byReserved = (x: GroupRow, y: GroupRow) => y.reserved - x.reserved;
+  const attendedDen = r.attended_done + r.noshow_done;
+  return {
+    overview: {
+      totalClasses: r.total, canceledClasses: r.canceled, completedClasses: r.completed, upcomingClasses: r.upcoming,
+      reservedOccupancy: reservedOccupancy(r.confirmed_all, r.bookable_all), attendedOccupancy: reservedOccupancy(r.attended_done, r.bookable_done),
+      availableSpotsUpcoming: Math.max(0, r.bookable_up - r.confirmed_up), bookableCapacityUpcoming: r.bookable_up, confirmedUpcoming: r.confirmed_up,
+      cancellationRate: safeRate(r.canceled_res, r.confirmed_all + r.canceled_res), noShowRate: safeRate(r.noshow_done, attendedDen),
+      attendanceToReservationRatio: safeRate(r.attended_done, r.confirmed_done),
+    },
+    heatmap: set(3).map((a) => ({ dow: a.dow as number, hour: a.hour as number, classes: a.classes, reserved: reservedOccupancy(a.confirmed, a.bookable), attended: reservedOccupancy(a.attended, a.bookable) }))
+      .sort((x, y) => x.dow - y.dow || x.hour - y.hour),
+    byHour: set(11).sort((x, y) => (x.hour as number) - (y.hour as number)).map((a) => toGroup(a, String(a.hour), `${String(a.hour).padStart(2, "0")}:00`)),
+    byWeekday: set(7).sort((x, y) => (x.dow as number) - (y.dow as number)).map((a) => toGroup(a, String(a.dow), WEEKDAY_NAMES[a.dow as number])),
+    byInstructor: set(13).map((a) => toGroup(a, a.instructor_id ?? "none", a.instructor_id ? (names.get(a.instructor_id) ?? "Unassigned") : "Unassigned")).sort(byReserved),
+    byClassType: set(14).map((a) => toGroup(a, a.class_type_id ?? "none", a.class_type_id ? (names.get(a.class_type_id) ?? "Unspecified") : "Unspecified")).sort(byReserved),
+  };
 }
 
 // ---------------------------------------------------------------------------

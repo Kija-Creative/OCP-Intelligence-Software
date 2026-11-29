@@ -6,11 +6,11 @@ import type { Database } from "@/lib/database/types";
 import { withActor } from "@/lib/database/actor";
 import { DEFAULT_RETENTION_CONFIG, DEFAULT_MESSAGING_CONFIG } from "@/config/defaults";
 import {
-  loadBudgetRow, loadSettings, setBudgetException, setMonthlyBudget, setPromotionalSending, updateSettingsSection, SettingsError, type SettingsPrincipal,
+  budgetMonth, changedPaths, loadBudgetRow, loadSettings, setBudgetException, setMonthlyBudget, setPromotionalSending, updateSettingsSection, SettingsError, type SettingsPrincipal,
 } from "@/modules/settings/service";
 import { checkTemplate, createTemplateVersion, listTemplateGroups, renderPreview, setTemplateActive, loadFooterInputs } from "@/modules/settings/templates";
-import { loadJobDashboard, loadFailedEvents, retryDeadJob, runSchedulerNow, toJobView } from "@/modules/settings/automation";
-import { buildIntegrationBoard, loadConnectionRows, loadCredentialPresence } from "@/modules/settings/integrations";
+import { describeCadence, loadJobDashboard, loadFailedEvents, recurringSchedule, retryDeadJob, runSchedulerNow, toJobView } from "@/modules/settings/automation";
+import { buildIntegrationBoard, loadConnectionRows, loadCredentialPresence, presence } from "@/modules/settings/integrations";
 import { enqueueJob, claimJob, failJob, DEFAULT_SCHEDULE, type JobHandler, type JobType } from "@/lib/jobs/queue";
 import { budgetStatus } from "@/modules/campaigns/service";
 import { DEFAULT_TEMPLATES } from "@/modules/notifications/templates";
@@ -460,5 +460,40 @@ describe("integrations board", () => {
     expect(await withActor(db, { kind: "staff", userId: A.users.owner }, (tx) => loadConnectionRows(tx, B.orgId))).toEqual([]);
     // front desk / analyst cannot read connections at all
     expect(await withActor(db, { kind: "staff", userId: A.users.analyst }, (tx) => loadConnectionRows(tx, A.orgId))).toEqual([]);
+  });
+});
+
+describe("pure helpers", () => {
+  it("changedPaths names the leaves that differ, including nested objects and arrays", () => {
+    expect(changedPaths({ a: 1, b: { c: 2, d: [1, 2] } }, { a: 1, b: { c: 3, d: [1, 2] } })).toEqual(["b.c"]);
+    expect(changedPaths({ a: 1, b: { d: [1, 2] } }, { a: 1, b: { d: [2, 1] } })).toEqual(["b.d"]);
+    expect(changedPaths({ a: 1 }, { a: 1, z: null })).toEqual(["z"]); // a newly stored key is a change
+    expect(changedPaths({ a: 1 }, { a: 1 })).toEqual([]);
+    expect(changedPaths({ k: { x: 1, y: 2 } }, { k: { x: 9, y: 8 } }).sort()).toEqual(["k.x", "k.y"]);
+  });
+
+  it("budgets are keyed by the UTC first of the month (matching the campaigns engine)", () => {
+    expect(budgetMonth(new Date("2026-03-31T23:59:59Z"))).toBe("2026-03-01");
+    expect(budgetMonth(new Date("2026-04-01T00:00:00Z"))).toBe("2026-04-01");
+  });
+
+  it("describes job cadence in plain English and lists every recurring job", () => {
+    expect(describeCadence(5)).toBe("every 5 minutes");
+    expect(describeCadence(60)).toBe("hourly");
+    expect(describeCadence(180)).toBe("every 3 hours");
+    expect(describeCadence(1440)).toBe("daily");
+    expect(describeCadence(2880)).toBe("every 2 days");
+    expect(recurringSchedule().map((r) => r.jobType).sort()).toEqual(Object.keys(DEFAULT_SCHEDULE).sort());
+  });
+
+  it("env presence reports booleans only: flags parse on/off, an enum asks for live", () => {
+    const env = { A: "value", B: "  ", C: "TRUE", D: "0", ARKETA_MODE: "live" };
+    expect(presence(env, "A", "secret")).toEqual({ name: "A", kind: "secret", set: true });
+    expect(presence(env, "B", "secret")).toEqual({ name: "B", kind: "secret", set: false });
+    expect(presence(env, "C", "flag")).toMatchObject({ set: true, enabled: true });
+    expect(presence(env, "D", "flag")).toMatchObject({ set: true, enabled: false });
+    expect(presence(env, "Z", "flag")).toMatchObject({ set: false, enabled: false });
+    expect(presence(env, "ARKETA_MODE", "flag")).toMatchObject({ enabled: true });
+    expect(presence({ ARKETA_MODE: "mock" }, "ARKETA_MODE", "flag")).toMatchObject({ enabled: false });
   });
 });

@@ -1,5 +1,6 @@
 import type { Queryable } from "@/lib/database/types";
 import { campaignResults, type CampaignResults } from "@/modules/attribution/service";
+import { inOrder } from "@/modules/loyalty/admin";
 import { DEFAULT_COST_CONFIG, mergeConfig, type CostConfig } from "@/config/defaults";
 
 /**
@@ -55,32 +56,32 @@ export async function revenueSummary(q: Queryable, f: RevenueFilters): Promise<R
   const kinds = f.membership ? (KINDS_FOR_MEMBERSHIP[f.membership] ?? []) : null;
   const upper = f.to < f.now ? to : now; // costs and attendance only exist up to now
 
-  const [purch, att, rewards, comm, exposure, recorded] = await Promise.all([
-    q.query<{ kind: string; n: number; gross: number; refunded: number }>(
+  const [purch, att, rewards, comm, exposure, recorded] = await inOrder([
+    () => q.query<{ kind: string; n: number; gross: number; refunded: number }>(
       `select kind, count(*)::int n, coalesce(sum(amount_cents), 0)::int gross, coalesce(sum(refunded_cents), 0)::int refunded
          from purchase_records where organization_id = $1 and purchased_at >= $2 and purchased_at < $3
           and ($4::uuid[] is null or location_id = any($4::uuid[])) and ($5::text[] is null or kind = any($5::text[])) group by kind`,
       [org, from, upper, studios, kinds]),
-    q.query<{ payment_type: string; n: number }>(
+    () => q.query<{ payment_type: string; n: number }>(
       `select r.payment_type, count(*)::int n
          from attendance_events ae join reservations r on r.id = ae.reservation_id
         where ae.organization_id = $1 and ae.status = 'checked_in' and ae.verified and ae.occurred_at >= $2 and ae.occurred_at < $3
           and ($4::uuid[] is null or ae.location_id = any($4::uuid[])) group by 1`, [org, from, upper, studios]),
-    q.query<{ n: number; cost: number; retail: number }>(
+    () => q.query<{ n: number; cost: number; retail: number }>(
       `select count(*)::int n, coalesce(sum(rd.fulfillment_cost_cents), 0)::int cost, coalesce(sum(ir.retail_value_cents), 0)::int retail
          from reward_redemptions rd join issued_rewards ir on ir.id = rd.issued_reward_id
         where rd.organization_id = $1 and rd.redeemed_at >= $2 and rd.redeemed_at < $3 and ($4::uuid[] is null or rd.location_id = any($4::uuid[]))`,
       [org, from, upper, studios]),
-    q.query<{ cost: number; n: number }>(
+    () => q.query<{ cost: number; n: number }>(
       `select coalesce(sum(cost_cents), 0)::int cost, count(*)::int n from notifications
         where organization_id = $1 and status in ('sent', 'delivered') and sent_at >= $2 and sent_at < $3`, [org, from, upper]),
-    q.query<{ cents: number }>(
+    () => q.query<{ cents: number }>(
       `with latest as (select distinct on (member_id) member_id, classification from member_risk_snapshots where organization_id = $1 order by member_id, as_of desc)
        select coalesce(sum(cm.price_cents), 0)::int cents
          from latest l join (select distinct on (member_id) * from membership_snapshots where organization_id = $1
                               order by member_id, case status when 'active' then 1 when 'frozen' then 2 else 3 end, as_of desc) cm on cm.member_id = l.member_id
         where l.classification in ('at_risk', 'declining', 'inactive') and cm.membership_type = 'unlimited' and cm.status = 'active'`, [org]),
-    q.query<{ event_type: string; attribution: string; n: number; cents: number }>(
+    () => q.query<{ event_type: string; attribution: string; n: number; cents: number }>(
       `select event_type, attribution, count(*)::int n, coalesce(sum(amount_cents), 0)::int cents from revenue_events
         where organization_id = $1 and occurred_at >= $2 and occurred_at < $3 group by 1, 2 order by 1, 2`, [org, from, upper]),
   ]);
@@ -143,11 +144,11 @@ export async function campaignReportRows(
   const cfg = await q.query<{ cost_config: unknown }>("select cost_config from organization_settings where organization_id = $1", [i.organizationId]);
   const cost: CostConfig = mergeConfig(DEFAULT_COST_CONFIG, cfg.rows[0]?.cost_config);
   const ids = camps.map((c) => c.id);
-  const [bk, rv] = await Promise.all([
-    q.query<{ campaign_id: string; n: number }>(
+  const [bk, rv] = await inOrder([
+    () => q.query<{ campaign_id: string; n: number }>(
       `select campaign_id, count(*)::int n from campaign_attribution
         where organization_id = $1 and campaign_id = any($2::uuid[]) and attribution = 'unattributed' and event_type = 'booking' group by 1`, [i.organizationId, ids]),
-    q.query<{ campaign_id: string; cents: number }>(
+    () => q.query<{ campaign_id: string; cents: number }>(
       `select campaign_id, coalesce(sum(amount_cents) filter (where amount_cents > 0), 0)::int cents from revenue_events
         where organization_id = $1 and campaign_id = any($2::uuid[]) and attribution = 'unattributed' group by 1`, [i.organizationId, ids]),
   ]);

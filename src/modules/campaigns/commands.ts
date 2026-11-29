@@ -280,14 +280,24 @@ export async function cancelCampaignCommand(db: Database, p: StaffPrincipal, id:
   }
 }
 
+export interface DeliveryRun {
+  dispatched: Record<string, number>;
+  completedCampaigns: number;
+  /** Messages still waiting (scheduled for later, e.g. held out of quiet hours). */
+  queuedRemaining: number;
+  nextDueAt: Date | null;
+}
+
 export async function runDeliveryCommand(
   db: Database, p: StaffPrincipal, opts: { now?: Date; providers?: ProviderSet } = {},
-): Promise<{ dispatched: Record<string, number>; completedCampaigns: number }> {
+): Promise<DeliveryRun> {
   need(p, "campaigns.manage");
   const res = await processCampaignQueue(db, { organizationId: p.orgId, now: opts.now, providers: opts.providers });
+  const left = await db.query<{ n: number; next: Date | null }>(
+    "select count(*)::int n, min(scheduled_for) next from notifications where organization_id = $1 and status = 'queued'", [p.orgId]);
   await audit(db, {
     organizationId: p.orgId, actor: actorOf(p), action: "campaign.delivery_run", entityType: "organization", entityId: p.orgId,
-    metadata: { ...res.dispatched, completed_campaigns: res.completedCampaigns },
+    metadata: { ...res.dispatched, completed_campaigns: res.completedCampaigns, queued_remaining: left.rows[0].n },
   });
-  return res;
+  return { ...res, queuedRemaining: left.rows[0].n, nextDueAt: left.rows[0].next };
 }

@@ -41,7 +41,7 @@ export default async function MemberHome() {
       )}
 
       {home.card && home.account ? (
-        <LoyaltyCard card={home.card} programName={home.account.programName} accountCode={home.account.code} orgShortName={ctx.org.branding.shortName} />
+        <LoyaltyCard card={home.card} programName={home.account.programName} accountCode={home.account.code} />
       ) : (
         <EmptyState title="You're not enrolled yet"
           action={<Link href={`/enroll/${ctx.org.slug}`} className="inline-flex min-h-12 items-center rounded-xl bg-brand px-5 text-lg font-bold text-white">Join the loyalty program</Link>}>

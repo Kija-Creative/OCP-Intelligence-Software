@@ -6,7 +6,7 @@ import { Badge, ButtonLink, Card, EmptyState, ErrorState, Notice, PageHeader, mo
 import { RedeemDesk } from "@/components/loyalty/staff/redeem-desk";
 import { TaskDoneForm } from "@/components/loyalty/staff/task-done-form";
 import {
-  ISSUED_STATUS_FILTERS, REWARD_TYPE_LABELS, listIssuedRewards, listOpenFulfillmentTasks, listRecentRedemptions, listSelectorOptions,
+  ISSUED_STATUS_FILTERS, REWARD_TYPE_LABELS, inOrder, listIssuedRewards, listOpenFulfillmentTasks, listRecentRedemptions, listSelectorOptions,
   type IssuedStatusFilter,
 } from "@/modules/loyalty/admin";
 
@@ -36,10 +36,10 @@ export default async function RewardsDeskPage({ searchParams }: { searchParams: 
     return ctx.run(async (tx) => {
       const opts = await listSelectorOptions(tx, ctx.org.id);
       const studios = opts.studios.filter((s) => !ctx.locationScope || ctx.locationScope.includes(s.id));
-      const [tasks, recent, issued] = await Promise.all([
-        listOpenFulfillmentTasks(tx, { organizationId: ctx.org.id, locationIds: ctx.locationScope, limit: 25 }),
-        listRecentRedemptions(tx, { organizationId: ctx.org.id, locationIds: ctx.locationScope, limit: 10 }),
-        listIssuedRewards(tx, { organizationId: ctx.org.id, status, page, pageSize: 25, now: ctx.now }),
+      const [tasks, recent, issued] = await inOrder([
+        () => listOpenFulfillmentTasks(tx, { organizationId: ctx.org.id, locationIds: ctx.locationScope, limit: 25 }),
+        () => listRecentRedemptions(tx, { organizationId: ctx.org.id, locationIds: ctx.locationScope, limit: 10 }),
+        () => listIssuedRewards(tx, { organizationId: ctx.org.id, status, page, pageSize: 25, now: ctx.now }),
       ]);
       return { studios, tasks, recent, issued };
     });

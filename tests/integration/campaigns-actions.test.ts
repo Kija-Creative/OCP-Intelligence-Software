@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createTestDb } from "../helpers/db";
 import { book, makeClass, makeClassType, makeMember, makeOrg, makeUser, NOW, type TestOrg } from "../helpers/fixtures";
@@ -9,7 +9,7 @@ import { createMockProviders } from "@/modules/notifications/providers";
 import { enrollReservationInPromotions } from "@/modules/loyalty/service";
 import { evaluateQuietClasses, getCampaign } from "@/modules/campaigns/service";
 import {
-  approveCampaignCommand, buildRecipientsCommand, campaignInScope, cancelCampaignCommand, createCampaignCommand, CommandError, parseLocalDateTime,
+  approveCampaignCommand, buildRecipientsCommand, campaignInScope, cancelCampaignCommand, createCampaignCommand, parseLocalDateTime,
   pauseCampaignCommand, queueCampaignCommand, resumeCampaignCommand, runDeliveryCommand, submitForApprovalCommand, type StaffPrincipal,
 } from "@/modules/campaigns/commands";
 import {
@@ -19,8 +19,25 @@ import { loadClassFacts } from "@/modules/campaigns/context";
 import { EXCLUSION_LABELS, explainExclusion, explainSuppression } from "@/modules/campaigns/labels";
 import { newCampaignSchema, WIN_BACK_PRESETS } from "@/modules/campaigns/schemas";
 import { loadFooterInputs } from "@/modules/settings/templates";
+import * as actions from "@/app/(dashboard)/dashboard/campaigns/actions";
 
 let db: Database;
+/** Who the mocked session belongs to for the server-action tests (null = signed out). */
+let acting: StaffPrincipal | null = null;
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/database", async (orig) => ({ ...(await orig<typeof import("@/lib/database")>()), getDb: async () => db }));
+vi.mock("@/lib/auth/session", async () => {
+  const { hasPermission, PermissionError } = await import("@/lib/auth/permissions");
+  return {
+    getStaffSession: async () => null,
+    assertStaff: async (permission: Parameters<typeof hasPermission>[1]) => {
+      if (!acting || !hasPermission(acting.role, permission)) throw new PermissionError(permission);
+      return { kind: "staff" as const, userId: acting.userId, orgId: acting.orgId, role: acting.role, locationIds: acting.locationIds ?? [], email: "x@test.test", name: "Test", orgName: "Test", isDemoUser: false };
+    },
+  };
+});
+
 beforeAll(async () => {
   db = await createTestDb();
 });
@@ -211,6 +228,23 @@ describe("lifecycle and approval", () => {
     // audit trail holds identifiers and counts only
     const text = JSON.stringify(await all("select metadata from audit_logs where organization_id = $1", [w.org.orgId]));
     expect(text).not.toMatch(/@example\.test|\+1214/);
+  });
+
+  it("messages queued during quiet hours are held, not dropped, and a delivery run reports what is still waiting", async () => {
+    const w = await world();
+    const night = new Date("2026-03-12T03:30:00Z"); // 22:30 in Dallas: inside the 21:00-08:00 quiet window
+    const { id } = await createCampaignCommand(db, w.manager, quietInput(w), NOW);
+    await buildRecipientsCommand(db, w.manager, id, night);
+    await submitForApprovalCommand(db, w.manager, id);
+    await approveCampaignCommand(db, w.owner, id);
+    expect(await queueCampaignCommand(db, w.manager, id, night)).toEqual({ queued: 3 });
+    const providers = createMockProviders();
+    const run = await runDeliveryCommand(db, w.manager, { now: night, providers });
+    expect(run.dispatched).toEqual({});
+    expect(run.queuedRemaining).toBe(3);
+    expect(run.nextDueAt?.toISOString()).toBe("2026-03-12T13:00:00.000Z"); // 08:00 Dallas
+    expect(providers.email.sent).toHaveLength(0);
+    expect((await getCampaign(db, w.org.orgId, id))!.status).toBe("running");
   });
 
   it("an auto-drafted campaign cannot be approved before the recipients have been built and reviewed", async () => {
@@ -445,5 +479,96 @@ describe("read models", () => {
     for (const r of engineReasons) expect(EXCLUSION_LABELS[r], r).toBeTruthy();
     expect(explainExclusion("something_new")).toBe("something new");
     expect(explainSuppression("no_verified_link")).toMatch(/never invented/);
+  });
+});
+
+describe("server actions: permission gate, friendly errors and honest messages", () => {
+  const redirectedTo = async (p: Promise<unknown>) => {
+    try { await p; } catch (e) { return String((e as { digest?: string }).digest ?? ""); }
+    return "";
+  };
+  const asUser = (p: StaffPrincipal | null) => { acting = p; };
+
+  it("createCampaignAction: creates a draft and redirects to it; invalid input comes back as field errors; the wrong role creates nothing", async () => {
+    const w = await world();
+    asUser(w.manager);
+    const digest = await redirectedTo(actions.createCampaignAction(quietInput(w)));
+    const created = await one<{ id: string; status: string }>("select id, status from campaigns where organization_id = $1", [w.org.orgId]);
+    expect(created.status).toBe("draft");
+    expect(digest).toContain(`/dashboard/campaigns/${created.id}`);
+
+    const bad = await actions.createCampaignAction(quietInput(w, { name: "Another", holdoutPct: 80 }));
+    expect(bad).toMatchObject({ ok: false, fieldErrors: { holdoutPct: expect.stringContaining("50") } });
+    asUser(w.analyst);
+    expect(await actions.createCampaignAction(quietInput(w, { name: "By analyst" }))).toMatchObject({ ok: false, message: expect.stringContaining("do not have permission") });
+    asUser(null);
+    expect(await actions.createCampaignAction(quietInput(w, { name: "Signed out" }))).toMatchObject({ ok: false });
+    expect(await all("select 1 from campaigns where organization_id = $1", [w.org.orgId])).toHaveLength(1);
+  });
+
+  it("approval is owner/administrator only, even if a studio manager calls the action directly", async () => {
+    const w = await world();
+    asUser(w.manager);
+    const { id } = await createCampaignCommand(db, w.manager, quietInput(w), NOW);
+    const built = await actions.buildRecipientsAction(id);
+    expect(built.ok).toBe(true);
+    expect(built.message).toMatch(/3 eligible/);
+    expect(built.details?.join(" ")).toMatch(/ESTIMATE: delivery .* bonus-stamp reward/);
+    expect(built.details?.join(" ")).toMatch(/ESTIMATE, not a forecast/); // the engine's own note, verbatim
+    expect(built.details?.join(" ")).toMatch(/excluded: Already booked into this class/); // exclusions in plain English
+    expect((await actions.submitForApprovalAction(id)).ok).toBe(true);
+
+    const refused = await actions.approveCampaignAction(id);
+    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("do not have permission") });
+    expect((await getCampaign(db, w.org.orgId, id))!.status).toBe("pending_approval");
+
+    asUser(w.owner);
+    expect((await actions.approveCampaignAction(id)).ok).toBe(true);
+    expect((await getCampaign(db, w.org.orgId, id))!.status).toBe("approved");
+    // an invalid id is a friendly failure, not a crash
+    expect(await actions.approveCampaignAction("not-a-uuid")).toMatchObject({ ok: false });
+  });
+
+  it("queue, deliver, pause and cancel report what happened and say MOCK providers are used", async () => {
+    const w = await world();
+    const id = await approvedCampaign(w);
+    asUser(w.manager);
+    const queued = await actions.queueCampaignAction(id);
+    expect(queued).toMatchObject({ ok: true, message: expect.stringContaining("Queued 3 message(s)") });
+    expect(queued.details?.join(" ")).toContain("MOCK providers");
+    expect(queued.details?.join(" ")).toMatch(/re-checked/);
+    const again = await actions.queueCampaignAction(id);
+    expect(again.message).toMatch(/Nothing new was queued/);
+
+    const delivered = await actions.runDeliveryAction(id);
+    expect(delivered.ok).toBe(true);
+    expect(delivered.details?.join(" ")).toContain("MOCK providers");
+
+    const w2 = await world();
+    const id2 = await approvedCampaign(w2);
+    asUser(w2.manager);
+    await actions.queueCampaignAction(id2);
+    expect((await actions.pauseCampaignAction(id2)).message).toMatch(/Paused/);
+    expect((await actions.resumeCampaignAction(id2)).ok).toBe(true);
+    const canceled = await actions.cancelCampaignAction(id2);
+    expect(canceled.ok).toBe(true);
+    expect(canceled.details?.join(" ")).toMatch(/does not void bonus stamps already promised/);
+    // nothing can be done to a finished campaign: a clear failure, not an exception
+    expect(await actions.pauseCampaignAction(id2)).toMatchObject({ ok: false, message: expect.stringContaining("Cannot move") });
+    // another organization's staff cannot act on it
+    asUser(w.owner);
+    expect(await actions.cancelCampaignAction(id2)).toMatchObject({ ok: false, message: "Campaign not found" });
+  });
+
+  it("budget refusals reach the person in plain words", async () => {
+    const w = await world();
+    await db.query("insert into campaign_budgets (organization_id, month, budget_cents) values ($1, to_char(now() at time zone 'utc', 'YYYY-MM-01')::date, 1)", [w.org.orgId]);
+    const { id } = await createCampaignCommand(db, w.manager, quietInput(w, { assumedAttendancePct: 100 }), new Date());
+    await buildRecipientsCommand(db, w.manager, id, new Date());
+    await submitForApprovalCommand(db, w.manager, id);
+    await approveCampaignCommand(db, w.owner, id);
+    asUser(w.manager);
+    const res = await actions.queueCampaignAction(id);
+    expect(res).toMatchObject({ ok: false, message: expect.stringContaining("Monthly campaign budget would be exceeded") });
   });
 });

@@ -1,0 +1,52 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { getDb } from "@/lib/database";
+import { isDemoData } from "@/config/env";
+import { assertStaff } from "@/lib/auth/session";
+import { runSchedulerNow, simulateAttendance, simulateBooking, simulateClassHeld } from "@/modules/demo/tools";
+
+async function guard() {
+  const s = await assertStaff("settings.manage");
+  if (!isDemoData()) throw new Error("Demonstration tools are disabled outside demonstration data");
+  return s;
+}
+const done = (msg: string): never => {
+  revalidatePath("/dashboard", "layout");
+  redirect(`/dashboard/demo?msg=${encodeURIComponent(msg)}`);
+};
+const uuid = z.string().uuid();
+
+export async function attendAction(formData: FormData) {
+  const s = await guard();
+  const memberId = uuid.parse(formData.get("memberId"));
+  const count = z.coerce.number().int().min(1).max(15).parse(formData.get("count"));
+  const db = await getDb();
+  await simulateAttendance(db, { organizationId: s.orgId, memberId, count });
+  const r = await runSchedulerNow(db, s.orgId);
+  done(`Simulated ${count} verified attendance(s) and ran the scheduler (${r.succeeded} job(s) succeeded).`);
+}
+
+export async function bookAction(formData: FormData) {
+  const s = await guard();
+  const db = await getDb();
+  await simulateBooking(db, { organizationId: s.orgId, memberId: uuid.parse(formData.get("memberId")), classId: uuid.parse(formData.get("classId")) });
+  const r = await runSchedulerNow(db, s.orgId);
+  done(`Simulated a booking and ran the scheduler (${r.succeeded} job(s) succeeded).`);
+}
+
+export async function heldAction(formData: FormData) {
+  const s = await guard();
+  const db = await getDb();
+  await simulateClassHeld(db, { organizationId: s.orgId, memberId: uuid.parse(formData.get("memberId")), classId: uuid.parse(formData.get("classId")) });
+  const r = await runSchedulerNow(db, s.orgId);
+  done(`Simulated the class being held with a verified check-in and ran the scheduler (${r.succeeded} job(s) succeeded).`);
+}
+
+export async function schedulerAction() {
+  const s = await guard();
+  const r = await runSchedulerNow(await getDb(), s.orgId);
+  done(`Scheduler ran ${r.ran} job(s): ${r.succeeded} succeeded, ${r.retried} will retry, ${r.dead} dead.`);
+}

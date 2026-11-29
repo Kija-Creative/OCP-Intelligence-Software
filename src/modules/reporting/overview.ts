@@ -58,39 +58,39 @@ export async function loadOverview(q: Queryable, i: OverviewInput): Promise<Over
   const risk: RiskCounts = { healthy: 0, declining: 0, at_risk: 0, inactive: 0, insufficient_history: 0, evaluatedOn: null };
   for (const r of riskRows.rows) { (risk as unknown as Record<string, number>)[r.classification] = r.n; risk.evaluatedOn = r.as_of; }
 
-  const [acct, ledger, issued, redeemed, outstanding, camp, rev, exposure] = await Promise.all([
-    q.query<{ active: number; enrolled: number }>(
+  // Sequential on purpose: one transaction handle is ONE connection, and pg 9 will not queue concurrent queries on it.
+  const acct = await q.query<{ active: number; enrolled: number }>(
       `select count(*) filter (where status = 'active')::int active, count(*) filter (where enrolled_at >= $2 and enrolled_at < $3)::int enrolled
-         from loyalty_accounts where organization_id = $1`, [org, i.from.toISOString(), i.now.toISOString()]),
-    q.query<{ stamps: number; bonus: number }>(
+         from loyalty_accounts where organization_id = $1`, [org, i.from.toISOString(), i.now.toISOString()]);
+  const ledger = await q.query<{ stamps: number; bonus: number }>(
       `select coalesce(sum(stamps) filter (where entry_type in ('earn', 'historical_credit')), 0)::int stamps,
               coalesce(sum(stamps) filter (where entry_type = 'bonus'), 0)::int bonus
-         from loyalty_ledger where organization_id = $1 and created_at >= $2 and created_at < $3`, [org, i.from.toISOString(), i.now.toISOString()]),
-    q.query<{ n: number }>("select count(*)::int n from issued_rewards where organization_id = $1 and issued_at >= $2 and issued_at < $3", [org, i.from.toISOString(), i.now.toISOString()]),
-    q.query<{ n: number; cost: number; retail: number }>(
+         from loyalty_ledger where organization_id = $1 and created_at >= $2 and created_at < $3`, [org, i.from.toISOString(), i.now.toISOString()]);
+  const issued = await q.query<{ n: number }>("select count(*)::int n from issued_rewards where organization_id = $1 and issued_at >= $2 and issued_at < $3", [org, i.from.toISOString(), i.now.toISOString()]);
+  const redeemed = await q.query<{ n: number; cost: number; retail: number }>(
       `select count(*)::int n, coalesce(sum(rr.fulfillment_cost_cents), 0)::int cost, coalesce(sum(ir.retail_value_cents), 0)::int retail
          from reward_redemptions rr join issued_rewards ir on ir.id = rr.issued_reward_id
-        where rr.organization_id = $1 and rr.redeemed_at >= $2 and rr.redeemed_at < $3`, [org, i.from.toISOString(), i.now.toISOString()]),
-    q.query<{ n: number; cost: number }>(
-      "select count(*)::int n, coalesce(sum(fulfillment_cost_cents), 0)::int cost from issued_rewards where organization_id = $1 and status = 'available'", [org]),
-    q.query<{ sent: number; direct: number; running: number; pending: number; cost: number }>(
+        where rr.organization_id = $1 and rr.redeemed_at >= $2 and rr.redeemed_at < $3`, [org, i.from.toISOString(), i.now.toISOString()]);
+  const outstanding = await q.query<{ n: number; cost: number }>(
+      "select count(*)::int n, coalesce(sum(fulfillment_cost_cents), 0)::int cost from issued_rewards where organization_id = $1 and status = 'available'", [org]);
+  const camp = await q.query<{ sent: number; direct: number; running: number; pending: number; cost: number }>(
       `select (select count(*)::int from notifications where organization_id = $1 and status in ('sent', 'delivered') and sent_at >= $2 and sent_at < $3 and campaign_id is not null) sent,
               (select count(*)::int from campaign_attribution where organization_id = $1 and attribution = 'direct' and event_type = 'booking' and occurred_at >= $2 and occurred_at < $3) direct,
               (select count(*)::int from campaigns where organization_id = $1 and status = 'running') running,
               (select count(*)::int from campaigns where organization_id = $1 and status = 'pending_approval') pending,
               (select coalesce(sum(cost_cents), 0)::int from notifications where organization_id = $1 and status in ('sent', 'delivered') and sent_at >= $2 and sent_at < $3) cost`,
-      [org, i.from.toISOString(), i.now.toISOString()]),
-    q.query<{ kind: string; cents: number; n: number }>(
+      [org, i.from.toISOString(), i.now.toISOString()]);
+  const rev = await q.query<{ kind: string; cents: number; n: number }>(
       `select kind, coalesce(sum(amount_cents - refunded_cents), 0)::int cents, count(*)::int n from purchase_records
         where organization_id = $1 and purchased_at >= $2 and purchased_at < $3 and ($4::uuid[] is null or location_id = any($4::uuid[]))
-        group by kind order by cents desc`, [org, i.from.toISOString(), i.now.toISOString(), loc]),
-    q.query<{ cents: number }>(
+        group by kind order by cents desc`, [org, i.from.toISOString(), i.now.toISOString(), loc]);
+  const exposure = await q.query<{ cents: number }>(
       `with latest as (select distinct on (member_id) member_id, classification from member_risk_snapshots where organization_id = $1 order by member_id, as_of desc)
        select coalesce(sum(cm.price_cents), 0)::int cents
          from latest l join (select distinct on (member_id) * from membership_snapshots where organization_id = $1
                               order by member_id, case status when 'active' then 1 when 'frozen' then 2 else 3 end, as_of desc) cm on cm.member_id = l.member_id
-        where l.classification in ('at_risk', 'declining', 'inactive') and cm.membership_type = 'unlimited' and cm.status = 'active'`, [org]),
-  ]);
+        where l.classification in ('at_risk', 'declining', 'inactive') and cm.membership_type = 'unlimited' and cm.status = 'active'`, [org]);
+
 
   return {
     occupancy, quietClasses, risk,

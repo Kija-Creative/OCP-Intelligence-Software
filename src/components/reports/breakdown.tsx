@@ -60,7 +60,7 @@ export function DistributionBars({ buckets, noun }: { buckets: BucketCount[]; no
   return (
     <ul className="space-y-2" aria-label={`${noun} distribution`}>
       {buckets.map((b) => (
-        <li key={b.key} className="grid grid-cols-[9.5rem_1fr_7rem] items-center gap-3">
+        <li key={b.key} className="grid grid-cols-[7rem_1fr_5.5rem] items-center gap-2 sm:grid-cols-[9.5rem_1fr_7rem] sm:gap-3">
           <span className="font-semibold">{b.label}</span>
           <Meter value={b.count} max={max} label={`${b.label}: ${b.count} ${noun}`} />
           <span className="text-right tabular-nums"><strong>{num(b.count)}</strong> <span className="text-muted">({pct(b.share)})</span></span>

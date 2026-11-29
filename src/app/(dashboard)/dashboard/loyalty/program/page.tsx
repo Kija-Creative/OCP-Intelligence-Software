@@ -4,7 +4,7 @@ import { Badge, ButtonLink, Card, EmptyState, ErrorState, Notice, PageHeader, mo
 import { ProgramForm } from "@/components/loyalty/staff/program-form";
 import { RewardRuleForm } from "@/components/loyalty/staff/reward-rule-form";
 import { EndPromotionForm, PromotionForm } from "@/components/loyalty/staff/promotion-form";
-import { REWARD_TYPES, REWARD_TYPE_LABELS, listPromotions, listRewardRules, listSelectorOptions, loadProgramView, type PromotionPhase } from "@/modules/loyalty/admin";
+import { REWARD_TYPES, REWARD_TYPE_LABELS, inOrder, listPromotions, listRewardRules, listSelectorOptions, loadProgramView, type PromotionPhase } from "@/modules/loyalty/admin";
 
 export const metadata = { title: "Program settings" };
 
@@ -26,8 +26,8 @@ export default async function ProgramAdminPage() {
   }
   async function load() {
     return ctx.run(async (tx) => {
-      const [program, rules, promotions, opts] = await Promise.all([
-        loadProgramView(tx, ctx.org.id), listRewardRules(tx, ctx.org.id), listPromotions(tx, { organizationId: ctx.org.id, now: ctx.now }), listSelectorOptions(tx, ctx.org.id),
+      const [program, rules, promotions, opts] = await inOrder([
+        () => loadProgramView(tx, ctx.org.id), () => listRewardRules(tx, ctx.org.id), () => listPromotions(tx, { organizationId: ctx.org.id, now: ctx.now }), () => listSelectorOptions(tx, ctx.org.id),
       ]);
       return { program, rules, promotions, opts };
     });

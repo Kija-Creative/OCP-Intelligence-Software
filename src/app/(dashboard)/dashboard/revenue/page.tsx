@@ -1,6 +1,7 @@
 import { parseRange, staffContext } from "@/lib/context";
 import { FilterBar, parseFilters } from "@/components/dashboard/filter-bar";
-import { Badge, Card, EmptyState, ErrorState, Notice, PageHeader, Stat, money, num, pct, tableClass } from "@/components/shared/ui";
+import { Badge, EmptyState, ErrorState, Notice, PageHeader, Stat, money, num, pct, tableClass } from "@/components/shared/ui";
+import { inOrder } from "@/modules/loyalty/admin";
 import { campaignReportRows, revenueSummary, type CampaignReportRow } from "@/modules/reporting/revenue";
 import type { Reliability } from "@/modules/attribution/stats";
 
@@ -58,9 +59,9 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   async function load() {
     const scope = f.studio ? [f.studio] : ctx.locationScope;
     return ctx.run(async (tx) => {
-      const [summary, campaigns] = await Promise.all([
-        revenueSummary(tx, { organizationId: ctx.org.id, from: range.from, to: range.to, now: ctx.now, studios: scope, membership: f.membership }),
-        campaignReportRows(tx, { organizationId: ctx.org.id, from: range.from, to: range.to, studios: scope }),
+      const [summary, campaigns] = await inOrder([
+        () => revenueSummary(tx, { organizationId: ctx.org.id, from: range.from, to: range.to, now: ctx.now, studios: scope, membership: f.membership }),
+        () => campaignReportRows(tx, { organizationId: ctx.org.id, from: range.from, to: range.to, studios: scope }),
       ]);
       return { summary, campaigns };
     });

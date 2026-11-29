@@ -13,6 +13,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    env: { LOG_LEVEL: "error" }, // keep test output readable; failures still surface
     include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts", "src/**/*.test.ts"],
     testTimeout: 60_000,
     hookTimeout: 120_000,

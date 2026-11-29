@@ -7,7 +7,8 @@ import { isAllowedBookingUrl, withCampaignParams } from "@/lib/security/urls";
 import { signToken } from "@/lib/security/crypto";
 import { logger } from "@/lib/logging/logger";
 import { loadOccupancyConfig, upcomingClasses } from "@/modules/occupancy/service";
-import { getProviders, ProviderError, type ProviderSet } from "@/modules/notifications/providers";
+import { ProviderError, type ProviderSet } from "@/modules/notifications/providers";
+import { resolveProviders } from "@/modules/notifications/resolve";
 import { evaluateSendPolicy, nextAllowedSendTime, type Channel } from "@/modules/notifications/policy";
 import { appendFooter, DEFAULT_TEMPLATES, renderTemplate, TemplateRenderError, type TemplateVariable } from "@/modules/notifications/templates";
 import { loadClassFacts, loadMemberContexts, loadMessagingContext, type ClassFacts } from "./context";
@@ -348,6 +349,7 @@ export async function queueCampaign(db: Database, input: { organizationId: strin
     throw new CampaignError("budget_exceeded", `Monthly campaign budget would be exceeded (${budget.usedCents + extra}¢ > ${budget.budgetCents}¢). An administrator can approve an exception.`);
 
   const { cfg: msg, tz } = await loadMessagingContext(db, org);
+  const providers = await resolveProviders(db, org);
   const start = c.scheduled_at && c.scheduled_at > now ? c.scheduled_at : now;
   const recips = await db.query<{ id: string; member_id: string; target_class_id: string | null; explanation: { channel?: Channel } }>(
     "select id, member_id, target_class_id, explanation from campaign_recipients where campaign_id = $1 and status = 'eligible'", [c.id]);
@@ -361,7 +363,7 @@ export async function queueCampaign(db: Database, input: { organizationId: strin
       const n = await tx.query<{ id: string }>(
         `insert into notifications (organization_id, member_id, campaign_id, channel, kind, status, provider, template_key, rules_version, idempotency_key, scheduled_for)
          values ($1,$2,$3,$4,'promotional','queued',$5,$6,$7,$8,$9) on conflict (organization_id, idempotency_key) do nothing returning id`,
-        [org, r.member_id, c.id, channel, getProviders()[channel].name, c.template_key ?? c.objective, c.rules_version, key, when.toISOString()]);
+        [org, r.member_id, c.id, channel, providers[channel].name, c.template_key ?? c.objective, c.rules_version, key, when.toISOString()]);
       if (n.rows[0]) {
         queued++;
         await tx.query("update campaign_recipients set status = 'queued', notification_id = $2 where id = $1", [r.id, n.rows[0].id]);
@@ -400,7 +402,7 @@ export async function dispatchNotification(
 ): Promise<DispatchOutcome> {
   const now = input.now ?? new Date();
   const org = input.organizationId;
-  const providers = input.providers ?? getProviders();
+  const providers = input.providers ?? (await resolveProviders(db, org));
 
   const pre = await db.query<{ campaign_status: string | null; scheduled_for: Date; status: string }>(
     `select c.status as campaign_status, n.scheduled_for, n.status from notifications n left join campaigns c on c.id = n.campaign_id
@@ -433,8 +435,8 @@ export async function dispatchNotification(
     if (!ctx) return suppress("member_not_found");
     const provider = providers[n.channel];
 
-    // Live providers require BOTH the environment switch and the organization's explicit opt-in.
-    if (provider.mode === "live" && !(promotionalSendingEnabled && process.env.MESSAGING_ENABLED === "true")) return suppress("live_sending_disabled");
+    // Live providers require the environment switch; PROMOTIONAL sends also need the organization's explicit opt-in.
+    if (provider.mode === "live" && !(process.env.MESSAGING_ENABLED === "true" && (n.kind === "transactional" || promotionalSendingEnabled))) return suppress("live_sending_disabled");
 
     const addr = n.channel === "email" ? ctx.email : n.channel === "sms" ? ctx.phone : ctx.memberId;
     const policy = evaluateSendPolicy({

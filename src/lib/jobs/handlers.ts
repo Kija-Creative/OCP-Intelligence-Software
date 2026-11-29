@@ -5,12 +5,54 @@ import { evaluateMemberRisk } from "@/modules/retention/service";
 import { evaluateQuietClasses, processCampaignQueue, recoverStuckNotifications } from "@/modules/campaigns/service";
 import { reconcileCampaignAttribution } from "@/modules/attribution/service";
 import { snapshotOccupancy } from "@/modules/occupancy/service";
-import type { JobHandler, JobType } from "./queue";
+import { resolveStudioSource } from "@/modules/arketa/factory";
+import { runSync } from "@/modules/arketa/sync";
+import { ProviderError } from "@/modules/arketa/errors";
+import type { Resource } from "@/modules/arketa/types";
+import { enqueueJob, NonRetryableError, type JobHandler, type JobType } from "./queue";
 
 const orgOf = (job: { organization_id: string | null }) => {
   if (!job.organization_id) throw new Error("This job requires an organization");
   return job.organization_id;
 };
+
+const MAX_CONTINUATIONS = 20;
+
+/**
+ * Studio sync jobs. READ-ONLY toward the source. Skipped (with the reason) in demonstration mode or
+ * whenever live access is not explicitly enabled. Unfinished work is continued by a follow-up job
+ * (idempotent key), never dropped; rejected credentials go straight to dead-letter (no retry storms).
+ */
+function syncHandler(resources: Resource[], window: { backDays: number; aheadDays: number }): JobHandler {
+  return async ({ db, job, now }) => {
+    const org = orgOf(job);
+    const src = await resolveStudioSource(db, org);
+    if (!src.ok) return { skipped: true, reason: src.reason };
+
+    const run = await runSync(db, {
+      organizationId: org, connectionId: src.connectionId, provider: src.provider, resources, now,
+      lookbackDays: window.backDays, lookaheadDays: window.aheadDays, maxPagesPerResource: 40,
+    });
+
+    const hardFailure = run.failedResources.find((f) => /credentials|HTTP 40[13]|mapping|not available/i.test(f.error));
+    if (hardFailure) throw new NonRetryableError(`${hardFailure.resource}: ${hardFailure.error}`);
+    if (run.failedResources.length) throw new ProviderError(run.failedResources.map((f) => `${f.resource}: ${f.error}`).join("; "), true);
+
+    const unfinished = run.results.filter((r) => !r.complete);
+    let continuation: string | null = null;
+    if (unfinished.length) {
+      const n = Number((job.payload as { continuation?: number }).continuation ?? 0);
+      if (n >= MAX_CONTINUATIONS) throw new Error(`Sync still incomplete after ${MAX_CONTINUATIONS} continuation runs`);
+      const base = job.idempotency_key.replace(/:c\d+$/, "");
+      const r = await enqueueJob(db, { organizationId: org, jobType: job.job_type, idempotencyKey: `${base}:c${n + 1}`, payload: { continuation: n + 1 }, runAt: now });
+      continuation = r.id;
+    }
+    return {
+      complete: unfinished.length === 0, continuation,
+      resources: run.results.map((r) => ({ resource: r.resource, pages: r.pages, fetched: r.fetched, upserted: r.upserted, rejected: r.rejected, skipped: r.skipped ?? null })),
+    };
+  };
+}
 
 /** Visible, non-success result for capabilities that do not exist yet: never a silent no-op. */
 const notImplemented = (what: string): JobHandler => async () => ({ skipped: true, reason: `${what} is not implemented in this build` });
@@ -64,11 +106,12 @@ export const JOB_HANDLERS: Record<JobType, JobHandler> = {
   },
 
   // Capabilities that arrive in later phases. They report "skipped" so the dashboard is honest.
-  sync_upcoming_classes: notImplemented("Live studio sync (Arketa provider)"),
-  sync_recent_reservations: notImplemented("Live studio sync (Arketa provider)"),
-  sync_attendance: notImplemented("Live studio sync (Arketa provider)"),
-  sync_members: notImplemented("Live studio sync (Arketa provider)"),
-  sync_purchases: notImplemented("Live studio sync (Arketa provider)"),
+  // Reservations carry attendance when the source reports it (otherwise attendance arrives via CSV report import).
+  sync_upcoming_classes: syncHandler(["locations", "rooms", "classes"], { backDays: 1, aheadDays: 21 }),
+  sync_recent_reservations: syncHandler(["reservations"], { backDays: 7, aheadDays: 21 }),
+  sync_attendance: syncHandler(["reservations"], { backDays: 3, aheadDays: 0 }),
+  sync_members: syncHandler(["clients", "memberships"], { backDays: 0, aheadDays: 0 }),
+  sync_purchases: syncHandler(["purchases"], { backDays: 7, aheadDays: 0 }),
   evaluate_intro_offers: notImplemented("Introductory-offer evaluation"),
   evaluate_referrals: notImplemented("Referral evaluation"),
   update_wallet_passes: notImplemented("Wallet pass updates"),

@@ -15,7 +15,8 @@ export async function openPglite(dataDir?: string): Promise<Database> {
   const wrap = (q: { query: PGlite["query"]; exec: PGlite["exec"] }): Queryable => ({
     async query<T>(text: string, params?: unknown[]): Promise<QueryResult<T>> {
       const res = await q.query<T>(text, params as unknown[] | undefined);
-      return { rows: res.rows, rowCount: res.affectedRows ?? res.rows.length };
+      // PGlite reports affectedRows = 0 for SELECT; `pg` reports the row count. Normalise to the pg meaning.
+      return { rows: res.rows, rowCount: res.affectedRows && res.affectedRows > 0 ? res.affectedRows : res.rows.length };
     },
     async exec(sql: string) {
       await q.exec(sql);

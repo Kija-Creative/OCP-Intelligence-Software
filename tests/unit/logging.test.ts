@@ -17,7 +17,13 @@ describe("log redaction", () => {
   });
   it("emits one JSON line with level, message and redacted context", () => {
     const lines: string[] = [];
-    createLogger({ app: "t" }, (l) => lines.push(l)).warn("hello", { token: "secret", n: 2 });
+    const prev = process.env.LOG_LEVEL;
+    process.env.LOG_LEVEL = "debug"; // the test run defaults to "error" to keep output quiet
+    try {
+      createLogger({ app: "t" }, (l) => lines.push(l)).warn("hello", { token: "secret", n: 2 });
+    } finally {
+      if (prev === undefined) delete process.env.LOG_LEVEL; else process.env.LOG_LEVEL = prev;
+    }
     const j = JSON.parse(lines[0]);
     expect(j).toMatchObject({ level: "warn", msg: "hello", app: "t", token: "[redacted]", n: 2 });
   });

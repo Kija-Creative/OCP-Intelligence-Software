@@ -19,6 +19,9 @@ export type JobType =
   | "reconcile_loyalty" | "evaluate_member_risk" | "evaluate_quiet_classes" | "evaluate_intro_offers" | "evaluate_referrals"
   | "process_campaign_queue" | "update_wallet_passes" | "reconcile_campaign_attribution" | "expire_rewards" | "generate_daily_metrics";
 
+/** Throw from a handler when retrying cannot help (e.g. rejected credentials): the job goes straight to dead-letter. */
+export class NonRetryableError extends Error {}
+
 export interface JobRow {
   id: string;
   organization_id: string | null;
@@ -77,7 +80,7 @@ export async function completeJob(db: Database, job: JobRow, result: unknown, no
 
 export async function failJob(db: Database, job: JobRow, error: unknown, now = new Date(), rand = Math.random): Promise<"retry" | "dead"> {
   const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
-  if (job.attempts >= job.max_attempts) {
+  if (error instanceof NonRetryableError || job.attempts >= job.max_attempts) {
     await db.transaction(async (tx) => {
       await tx.query(
         `update scheduled_jobs set status = 'dead', finished_at = $2, locked_by = null, locked_until = null, last_error = $3,

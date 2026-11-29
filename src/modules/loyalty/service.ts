@@ -826,7 +826,8 @@ export async function getMemberCard(tx: Queryable, memberId: string): Promise<Me
   const milestones = rules.map((r) => {
     const rewardHere = issued.rows.find((x) => x.reward_rule_id === r.id && x.cycle_number === currentCycleNumber);
     const reached = state.currentCycleStamps >= r.milestone_stamps;
-    const status = rewardHere ? (rewardHere.status as "redeemed" | "available" | "expired" | "voided") : "locked";
+    const status: MemberCard["milestones"][number]["status"] = rewardHere
+      ? (rewardHere.status as "redeemed" | "available" | "expired" | "voided") : "locked";
     return { ruleId: r.id, name: r.name, stamps: r.milestone_stamps, rewardType: r.reward_type, reached, status };
   });
 

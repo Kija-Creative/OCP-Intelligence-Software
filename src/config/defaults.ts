@@ -16,6 +16,8 @@ export interface RetentionConfig {
   weights: { recency: number; cadenceDecline: number; absoluteInactivity: number; cancellations: number };
   /** Points subtracted when the member has an upcoming eligible booking. */
   upcomingBookingCredit: number;
+  /** A drop of this fraction from the member's own baseline rate counts as a full decline (0-1). */
+  declineFullAt: number;
   thresholds: { declining: number; atRisk: number; inactiveDays: number };
   /** Gap ratio (days since last / expected gap) mapped to 0 and 100 sub-score points. */
   gapRatio: { zeroAt: number; fullAt: number };
@@ -29,7 +31,8 @@ export const DEFAULT_RETENTION_CONFIG: RetentionConfig = {
   newMemberDays: 28,
   weights: { recency: 0.45, cadenceDecline: 0.3, absoluteInactivity: 0.15, cancellations: 0.1 },
   upcomingBookingCredit: 25,
-  thresholds: { declining: 35, atRisk: 60, inactiveDays: 30 },
+  declineFullAt: 0.6,
+  thresholds: { declining: 25, atRisk: 60, inactiveDays: 30 },
   gapRatio: { zeroAt: 1, fullAt: 4 },
 };
 
@@ -144,7 +147,7 @@ export const DEFAULT_BRANDING: OrgBranding = {
 /** Shallow-per-key merge so partially configured organizations still get safe defaults. */
 export function mergeConfig<T extends object>(defaults: T, override: unknown): T {
   if (!override || typeof override !== "object") return defaults;
-  const out: Record<string, unknown> = { ...defaults };
+  const out: Record<string, unknown> = { ...(defaults as Record<string, unknown>) };
   for (const [k, v] of Object.entries(override as Record<string, unknown>)) {
     const d = (defaults as Record<string, unknown>)[k];
     out[k] = d && typeof d === "object" && !Array.isArray(d) && v && typeof v === "object" && !Array.isArray(v)

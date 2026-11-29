@@ -1,11 +1,13 @@
 import { staffContext } from "@/lib/context";
 import { parseFilters } from "@/components/dashboard/filter-bar";
-import { EmptyState, Notice, PageHeader, num } from "@/components/shared/ui";
+import { Card, EmptyState, Notice, PageHeader, num } from "@/components/shared/ui";
 import { ClassFilters, WINDOW_DAYS, type ClassQuery } from "@/components/classes/class-filters";
 import { ClassTable } from "@/components/classes/class-table";
 import { Pager } from "@/components/members/pager";
 import { loadOccupancyConfig } from "@/modules/occupancy/service";
 import { classBadges, classList, loadFilterOptions } from "@/modules/reporting/studio";
+import { buildWeekGrids } from "@/modules/reporting/week-grid";
+import { WeekFillGrid } from "@/components/classes/week-fill-grid";
 
 export const metadata = { title: "Classes" };
 
@@ -32,6 +34,7 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
       instructorId: f.instructor, classTypeId: f.classType, includeCanceled: query.canceled,
     }),
   }));
+  const grids = query.when === "upcoming" ? buildWeekGrids(list.items, cfg, ctx.org.tz, ctx.now, Math.min(query.days, 14)) : [];
   const quiet = query.when === "upcoming" ? list.items.filter((c) => classBadges(c, cfg).some((b) => b.key === "quiet")).length : 0;
   // 50 per page: a studio group runs ~250 classes a week and one unbroken table is unusable.
   const PAGE_SIZE = 50;
@@ -60,6 +63,22 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
             {query.when === "upcoming" && quiet > 0 ? ` · ${num(quiet)} quiet` : ""}
           </p>
           {list.truncated && <Notice tone="info">Showing the first {num(list.items.length)} classes. Narrow the window or add a filter to see the rest.</Notice>}
+          {grids.length > 0 && (
+            <Card title="Week at a glance">
+              <p className="mb-3 text-[15px] text-muted">Each cell is one start time: dots are spots, filled when reserved. Amber cells are quiet classes (the same rule that drafts a quiet-class campaign). Select a cell to open the class.</p>
+              <div className="space-y-3">
+                {grids.map((g, i) => (
+                  <details key={g.locationId} open={i === 0 || grids.length === 1} className="rounded-xl border border-line">
+                    <summary className="flex min-h-12 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-2 font-bold">
+                      {g.name}
+                      <span className="text-sm font-normal text-muted">{num(g.classes)} classes{g.quiet > 0 ? ` · ${num(g.quiet)} quiet` : ""}</span>
+                    </summary>
+                    <div className="px-2 pb-3"><WeekFillGrid grid={g} /></div>
+                  </details>
+                ))}
+              </div>
+            </Card>
+          )}
           <ClassTable items={visible} cfg={cfg} tz={ctx.org.tz} mode={query.when} />
           <Pager basePath="/dashboard/classes" params={pagerParams} page={page} pageCount={pageCount} total={total} pageSize={PAGE_SIZE} />
           <p className="text-muted">

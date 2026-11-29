@@ -15,6 +15,8 @@
 ## Owners and administrators
 * **Campaigns**: *Build recipients* shows who will be messaged, who is excluded and why, the holdout group, and **estimated** costs. *Approve* → *Queue & start*. Sends currently go to **mock** providers until live messaging is activated (see `docs/ACTIVATION.md`). Cancelling stops new messages; stamps already promised are still honoured.
 * **Settings**: thresholds, quiet hours, frequency caps, costs, monthly budget (and approved exceptions), promotional-sending switch (owner only).
+* **Campaigns**: each morning the system may add an **Auto-drafted** win-back campaign (members who have not been in for 7 to 14 days, each matched to a class that suits their usual schedule) and quiet-class campaigns for under-booked classes. Nothing is sent until an owner or administrator approves it; read the recipient list first, every row says why a member is in or out. The full approach is in `docs/RETENTION_PLAYBOOK.md`.
+* **Classes**: the *Week at a glance* grid shows every start time by day for each studio; amber cells are quiet classes. Select a cell to open the class.
 * **Automations**: job health, dead-letter retry, run now. A job marked **SKIPPED** did not run for the stated reason. *Run now* forces a fresh run of every recurring job even if one already ran in the current 15-minute window.
 * **Demo tools** (demonstration organizations only, administrators): simulate a member enrolling, attending, booking or a class being held, so the whole workflow can be shown without a studio-system connection. Everything it creates is marked `demo` and the page refuses to work on a real organization.
 * **Reports**: CSV exports (audited) and printable weekly/monthly views.

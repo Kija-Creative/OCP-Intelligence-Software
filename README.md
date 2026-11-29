@@ -9,7 +9,8 @@ Multi-tenant fitness **loyalty, retention, occupancy-optimisation and revenue-in
 ## What it does
 * **Loyalty**: digital stamp cards (verified attendance only), milestone rewards, double-stamp promotions, staff redemption desk with simultaneous-scan protection, append-only ledger with compensating corrections.
 * **Retention**: explainable 0-100 risk score against each member's own attendance rhythm (not a validated churn predictor).
-* **Occupancy**: reserved vs attended occupancy, heatmaps, quiet-class detection and a bonus-stamp campaign engine.
+* **Occupancy**: reserved vs attended occupancy, heatmaps, a week-at-a-glance class-fill grid, quiet-class detection and a bonus-stamp campaign engine.
+* **Win-back**: a daily job drafts a personalised win-back campaign (for approval) for members who just lapsed. The whole strategy is in `docs/RETENTION_PLAYBOOK.md`.
 * **Campaigns**: lifecycle with manual approval, explained recipient eligibility, randomised holdouts, budgets, consent/frequency/quiet-hours enforcement, capacity re-check at send time, holdout-based lift reporting with honest reliability labels.
 * **Integrations**: Arketa read-only provider (only the spec-verified route hard-coded; mapping explicit), CSV import, sync engine with checkpoints/backoff, Resend/Twilio adapters + signed webhooks, Apple/Google Wallet.
 
@@ -31,7 +32,7 @@ Open `/login` and pick a demo account (Owner, Administrator, Manager, Front desk
 | `npm run job:run` | worker entry for the durable job queue |
 
 ## Documentation map
-`IMPLEMENTATION_STATUS.md` (read first) · `CLAUDE.md` (project rules) · `ARCHITECTURE.md` · `DATABASE.md` · `INTEGRATIONS.md` · `BUSINESS_RULES.md` · `SECURITY.md` · `TESTING.md` · `DEPLOYMENT.md` · `COST_MODEL.md` · `docs/` (branding and naming, staff guide, activation checklist, pilot plan, CSV formats, executive reporting).
+`IMPLEMENTATION_STATUS.md` (read first) · `CLAUDE.md` (project rules) · `ARCHITECTURE.md` · `DATABASE.md` · `INTEGRATIONS.md` · `BUSINESS_RULES.md` · `SECURITY.md` · `TESTING.md` · `DEPLOYMENT.md` · `COST_MODEL.md` · `docs/` (retention playbook, branding and naming, staff guide, activation checklist, pilot plan, CSV formats, executive reporting).
 
 ## Safety posture
 No real customer messages, no writes to Arketa, no purchases, no real member data during development. Live behaviour requires explicit configuration: `LIVE_ARKETA_ENABLED`, `MESSAGING_ENABLED` + a live connection + credentials (+ the per-organization promotional switch), `WALLET_LIVE_ENABLED` + credentials.

@@ -12,8 +12,8 @@ plus the Playwright suites below and a run of the integration suite on **real Po
 
 | Layer | Command | What it runs on | Files / tests |
 |---|---|---|---|
-| Unit + integration | `npm run test` | Vitest, embedded **PGlite** (real Postgres in WASM, in-process, no setup) | 31 files, **736 tests** |
-| Same suite, real Postgres | `TEST_DATABASE_URL=postgres://… npm run test:pg` | Postgres 16, one throwaway database per test file | the same 736 tests |
+| Unit + integration | `npm run test` | Vitest, embedded **PGlite** (real Postgres in WASM, in-process, no setup) | 33 files, **748 tests** |
+| Same suite, real Postgres | `TEST_DATABASE_URL=postgres://… npm run test:pg` | Postgres 16, one throwaway database per test file | the same 748 tests |
 | End-to-end | `npm run build && npm run test:e2e` | Playwright against the **production build** (`next start -p 3100`) in demonstration mode | 4 specs, 18 test runs (desktop + mobile) |
 | Dependencies | `npm audit` | | 0 vulnerabilities |
 
@@ -48,8 +48,8 @@ npx playwright test workflow.spec.ts --project=desktop
 | Loyalty rules and engine | `unit/loyalty-rules` (24), `integration/loyalty` (35): earning rules, cycles, milestones, promotions, caps, reversals, idempotency, concurrent redemption |
 | Member portal / enrollment | `unit/portal` (36), `integration/portal` (63): identity check, enumeration resistance, signed links, redemption QR, preferences |
 | Retention | `unit/retention` (15): synthetic cadence cases |
-| Occupancy | `integration/occupancy` (11) |
-| Campaigns | `integration/campaigns` (32), `campaigns-actions` (29), `consent` (14), `inbound` (10), `attribution` (11) |
+| Occupancy | `integration/occupancy` (11), `unit/week-grid` (5: week-at-a-glance grid, local-day placement, quiet rule) |
+| Campaigns | `integration/campaigns` (32), `campaigns-actions` (29), `consent` (14), `inbound` (10), `attribution` (11), `win-back-auto` (7: daily automatic win-back draft, idempotency, supersede, consent, tenant scoping) |
 | Jobs | `integration/jobs` (15), `sync-jobs` (9): leases, retry/backoff, dead-letter, idempotent scheduling, forced runs |
 | Arketa + CSV + sync | `unit/arketa-provider` (30), `unit/csv` (26), `integration/sync` (18): field mapping, unverified-mapping refusal, checkpoints, resumable sync, read-only |
 | Live messaging | `unit/live-providers` (25): Resend (Svix) and Twilio signature verification, replay window, mock-by-default gating |

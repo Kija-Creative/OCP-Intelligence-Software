@@ -14,8 +14,8 @@ OCP Intelligence is a **complete, tested demonstration build** of Phases A–D p
 |---|---|
 | `npm run lint` | clean |
 | `npm run typecheck` | clean |
-| `npm run test` (PGlite) | **31 files, 736 tests pass** |
-| Same suite on **real Postgres 16** (`TEST_DATABASE_URL`) | **736 / 736 pass** (re-run on the final tree against a local throwaway Postgres 16) |
+| `npm run test` (PGlite) | **33 files, 748 tests pass** |
+| Same suite on **real Postgres 16** (`TEST_DATABASE_URL`) | **748 / 748 pass** (re-run on the final tree against a local throwaway Postgres 16) |
 | `npm run build` | exit 0, 45 routes |
 | `npm audit` | 0 vulnerabilities |
 | Playwright `workflow.spec` (15-step journey) | pass, desktop |
@@ -35,6 +35,13 @@ Detailed commands and coverage map: `TESTING.md`.
 | **E Expansion** | intro-offer conversion, referral engine, last-minute vacancy alerts, detailed financial analysis, richer multi-tenant branding | ❌ **not built.** `evaluate_intro_offers` and `evaluate_referrals` jobs exist as stubs that report `skipped` (shown as "skipped", never as success); the referrals page is a labelled stub. Basic revenue/cost reporting and per-org branding (name, colours, support contact) exist. |
 | **F Validation** | full test gates, real-Postgres run, e2e, responsive layout, axe accessibility | ✅ done (see gaps below) |
 | **G Deployment readiness** | `vercel.json` (cron every 5 min), `.github/workflows/ci.yml`, `.env.example`, `DEPLOYMENT.md`, `docs/ACTIVATION.md`, org bootstrap script (`npm run org:create`) | ✅ prepared; ❌ **nothing deployed, no deployment claimed** |
+
+## Retention strategy (three plays, see `docs/RETENTION_PLAYBOOK.md`)
+Modelled on the owner's reference reel: never discount, reward consistency.
+1. **Two rewards on one card** (stamp card, mid-card and end-card rewards): built from the start; rewards are configurable (Loyalty → Program settings).
+2. **Automatic win-back**: NEW. Daily job `evaluate_win_back` drafts one win-back campaign per day for members 7 to 14 days since their last class, each paired with an open class matching their usual studio/weekday/hour/instructor. It waits for an owner or administrator to approve; nothing is sent from the scheduler. Unapproved drafts are superseded the next day; empty runs leave nothing behind. Auto-approval is deliberately not built.
+3. **Quiet-class push with double stamps**: built (hourly `evaluate_quiet_classes`, bonus only for invited members). NEW: **Week at a glance** grid on the Classes page (start times by day, dots for spots, amber for quiet classes).
+Gaps against the reel: the win-back wording is the standard template, not the reel's one-liner; the stamp card is a web page, not a wallet pass; no live studio data until the Arketa mappings are verified, so every date and class availability shown is synthetic.
 
 ## Branding (client-facing identity)
 * "OCP Intelligence" is **internal only**. Page titles, headers, sign-in, member portal, enrollment page and message links now use the studio's own identity (`BrandMark`: logo when configured, otherwise the studio name). An e2e check fails if the product name appears on any staff, member or public page.

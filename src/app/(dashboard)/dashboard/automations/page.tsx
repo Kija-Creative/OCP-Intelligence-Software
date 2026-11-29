@@ -15,7 +15,7 @@ export const metadata = { title: "Automations" };
 
 const JOB_LABELS: Record<JobType, string> = {
   sync_upcoming_classes: "Sync upcoming classes", sync_recent_reservations: "Sync recent reservations", sync_attendance: "Sync attendance", sync_members: "Sync members",
-  sync_purchases: "Sync purchases", reconcile_loyalty: "Reconcile loyalty stamps", evaluate_member_risk: "Evaluate member risk", evaluate_quiet_classes: "Find quiet classes (drafts campaigns)",
+  sync_purchases: "Sync purchases", reconcile_loyalty: "Reconcile loyalty stamps", evaluate_member_risk: "Evaluate member risk", evaluate_quiet_classes: "Find quiet classes (drafts campaigns)", evaluate_win_back: "Find lapsed members (drafts a win-back campaign)",
   evaluate_intro_offers: "Evaluate intro offers", evaluate_referrals: "Evaluate referrals", process_campaign_queue: "Deliver queued campaign messages", update_wallet_passes: "Update wallet passes",
   reconcile_campaign_attribution: "Match bookings to campaigns", expire_rewards: "Expire rewards", generate_daily_metrics: "Snapshot occupancy",
 };

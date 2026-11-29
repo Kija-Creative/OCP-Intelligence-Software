@@ -2,7 +2,7 @@ import type { Database, Queryable } from "@/lib/database/types";
 import { SYSTEM, type Actor } from "@/lib/database/actor";
 import { audit } from "@/lib/audit";
 import { DEFAULT_COST_CONFIG, mergeConfig, type CostConfig } from "@/config/defaults";
-import { addDays, addHours, formatLocal, hoursBetween, localParts } from "@/lib/time";
+import { addDays, addHours, formatLocal, hoursBetween, localParts, startOfLocalDay } from "@/lib/time";
 import { isAllowedBookingUrl, withCampaignParams } from "@/lib/security/urls";
 import { signToken } from "@/lib/security/crypto";
 import { logger } from "@/lib/logging/logger";
@@ -12,6 +12,7 @@ import { resolveProviders } from "@/modules/notifications/resolve";
 import { evaluateSendPolicy, nextAllowedSendTime, type Channel } from "@/modules/notifications/policy";
 import { appendFooter, DEFAULT_TEMPLATES, renderTemplate, TemplateRenderError, type TemplateVariable } from "@/modules/notifications/templates";
 import { loadClassFacts, loadMemberContexts, loadMessagingContext, type ClassFacts } from "./context";
+import { WIN_BACK_PRESETS } from "./schemas";
 import {
   classStopReason, evaluateRecipient, holdoutBucket, invitationBudget, isHoldout, isQuiet,
   type ExclusionReason, type MemberContext,
@@ -630,3 +631,61 @@ export async function evaluateQuietClasses(db: Database, input: { organizationId
   return { evaluated, drafted: campaignIds.length, campaignIds };
 }
 
+
+// ---------------------------------------------------------------------------
+// Automatic win-back (scheduler job: evaluate_win_back)
+// ---------------------------------------------------------------------------
+
+/** Who counts as lapsed for the automatic draft: a regular who has missed a week to two weeks (the window where one nudge works best). */
+export const AUTO_WIN_BACK_PRESET = "days_7_14" as const;
+
+/**
+ * Once a day, drafts ONE win-back campaign for members who have just drifted away (7 to 14 days without a class), each paired with an
+ * open class that matches their own studio, weekday, hour and instructor. The draft waits for a person to approve it: nothing is sent from here.
+ *  - Idempotent per studio-local day (a second run the same day creates nothing).
+ *  - A draft nobody approved is superseded (canceled) by the next day's, so stale lists are never sent.
+ *  - If no member is eligible, nothing is left behind (no empty drafts).
+ */
+export async function evaluateWinBack(
+  db: Database, input: { organizationId: string; now?: Date },
+): Promise<{ evaluated: number; drafted: number; superseded: number; campaignIds: string[] }> {
+  const now = input.now ?? new Date();
+  const org = input.organizationId;
+  const { tz } = await loadMessagingContext(db, org);
+  const dayStart = startOfLocalDay(now, tz);
+  const none = { evaluated: 0, drafted: 0, superseded: 0, campaignIds: [] as string[] };
+
+  const today = await db.query<{ id: string }>(
+    `select id from campaigns where organization_id = $1 and objective = 'win_back' and created_by is null
+        and trigger_rule->>'auto_preset' = $2 and trigger_rule->>'auto_day' = $3 and status not in ('canceled', 'failed')`,
+    [org, AUTO_WIN_BACK_PRESET, dayStart.toISOString()]); // keyed by the injected clock's studio-local day, not by the database clock
+  if (today.rows[0]) return none;
+
+  const preset = WIN_BACK_PRESETS[AUTO_WIN_BACK_PRESET];
+  const id = await db.transaction(async (tx) => {
+    const stale = await tx.query<{ id: string }>(
+      `select id from campaigns where organization_id = $1 and objective = 'win_back' and created_by is null
+          and trigger_rule->>'auto_preset' = $2 and status = 'pending_approval' for update`, [org, AUTO_WIN_BACK_PRESET]);
+    for (const s of stale.rows)
+      await transitionCampaign(tx, { organizationId: org, campaignId: s.id, to: "canceled", actor: SYSTEM, reason: "Superseded by a newer automatic win-back draft" });
+    none.superseded = stale.rows.length;
+    return createCampaign(tx, {
+      organizationId: org, name: `Win-back · ${formatLocal(now, tz, { weekday: undefined, hour: undefined, minute: undefined })}`, objective: "win_back", locationIds: [],
+      channels: ["email", "sms"], templateKey: "win_back", status: "pending_approval",
+      triggerRule: { ...preset.rule, auto_preset: AUTO_WIN_BACK_PRESET, auto_day: dayStart.toISOString() },
+    });
+  });
+
+  const preview = await buildCampaignRecipients(db, { organizationId: org, campaignId: id, now });
+  const reachable = preview.eligible + preview.holdout;
+  const evaluated = reachable + preview.excluded;
+  if (reachable === 0) {
+    await db.query("delete from campaigns where id = $1 and organization_id = $2 and status = 'pending_approval'", [id, org]);
+    return { ...none, evaluated };
+  }
+  await audit(db, {
+    organizationId: org, actor: SYSTEM, action: "campaign.auto_drafted", entityType: "campaign", entityId: id,
+    metadata: { objective: "win_back", preset: AUTO_WIN_BACK_PRESET, eligible: preview.eligible, holdout: preview.holdout, excluded: preview.excluded },
+  });
+  return { evaluated, drafted: 1, superseded: none.superseded, campaignIds: [id] };
+}

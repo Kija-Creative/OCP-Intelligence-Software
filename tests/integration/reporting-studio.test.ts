@@ -364,6 +364,12 @@ describe("studio campaign effectiveness", () => {
     expect(list[0].results?.bookingLift.reliability).toBe("no_holdout"); // no randomised holdout recorded
     expect(list[0].results?.caveat).toMatch(/Do not treat these figures as proven incremental revenue/);
     expect(await studioCampaigns(db, { organizationId: C.orgId, locationId: C.locId2 }).then((r) => r.map((c) => c.name))).toEqual(["Studio B only"]);
+    // Pages run these under row-level security: managers and analysts must be able to read every table involved.
+    for (const user of [C.users.manager, C.users.analyst, C.users.owner]) {
+      const rls = await withActor(db, staff(user), (tx) => studioCampaigns(tx, { organizationId: C.orgId, locationId: C.locId }));
+      expect(rls.map((c) => c.name)).toEqual(["Studio A quiet classes"]);
+      expect(rls[0].results).not.toBeNull();
+    }
   });
 });
 

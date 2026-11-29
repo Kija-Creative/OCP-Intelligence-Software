@@ -369,11 +369,37 @@ export async function queueCampaign(db: Database, input: { organizationId: strin
         await tx.query("update campaign_recipients set status = 'queued', notification_id = $2 where id = $1", [r.id, n.rows[0].id]);
       }
     }
+    await ensureCampaignPromotion(tx, c, now);
     const to = c.scheduled_at && c.scheduled_at > now ? "scheduled" : "running";
     if (c.status !== to && canTransition(c.status, to)) await transitionCampaign(tx, { organizationId: org, campaignId: c.id, to, actor: input.actor });
     await audit(tx, { organizationId: org, actor: input.actor, action: "campaign.queued", entityType: "campaign", entityId: c.id, metadata: { queued } });
   });
   return { queued };
+}
+
+/**
+ * A campaign that offers bonus stamps needs a real, published promotion: otherwise the members we invite
+ * would book and attend without ever earning what we promised. Created once per campaign when it starts
+ * (idempotent), scoped to the target class, with terms that state exactly what applies. Stopping the
+ * campaign later never deletes it or voids existing enrollments (promises already made are honoured).
+ */
+export async function ensureCampaignPromotion(tx: Queryable, c: CampaignRow, now: Date): Promise<string | null> {
+  const multiplier = c.incentive.type === "bonus_stamps" ? c.incentive.multiplier ?? 0 : 0;
+  if (multiplier < 2 || !c.target_class_id) return null;
+  if (c.promotion_id) return c.promotion_id;
+  const cls = await tx.query<{ ends_at: Date; starts_at: Date; name: string | null }>(
+    `select c.starts_at, c.ends_at, ct.name from classes c left join class_types ct on ct.id = c.class_type_id where c.id = $1 and c.organization_id = $2`, [c.target_class_id, c.organization_id]);
+  const k = cls.rows[0];
+  if (!k) return null;
+  const prog = await tx.query<{ max_stamp_multiplier: number }>("select max_stamp_multiplier from loyalty_programs where organization_id = $1 and status = 'active'", [c.organization_id]);
+  const effective = Math.min(multiplier, prog.rows[0]?.max_stamp_multiplier ?? multiplier);
+  const { rows } = await tx.query<{ id: string }>(
+    `insert into promotions (organization_id, name, status, starts_at, ends_at, class_selector, multiplier, min_action, terms, campaign_id)
+     values ($1,$2,'active',$3,$4,$5::jsonb,$6,'reservation_after_start',$7,$8) returning id`,
+    [c.organization_id, `${effective}x stamps: ${k.name ?? "class"}`, now.toISOString(), k.ends_at.toISOString(), JSON.stringify({ class_ids: [c.target_class_id] }), effective,
+      `Book this class after receiving the invitation and attend to earn ${effective}x loyalty stamps for that class. Bonus stamps are awarded after verified attendance, not for booking alone. One bonus per member per class. Cancelled or no-show bookings do not qualify.`, c.id]);
+  await tx.query("update campaigns set promotion_id = $2 where id = $1", [c.id, rows[0].id]);
+  return rows[0].id;
 }
 
 // ---------------------------------------------------------------------------

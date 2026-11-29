@@ -5,6 +5,12 @@ import { evaluateMemberRisk } from "@/modules/retention/service";
 import { evaluateQuietClasses, processCampaignQueue, recoverStuckNotifications } from "@/modules/campaigns/service";
 import { reconcileCampaignAttribution } from "@/modules/attribution/service";
 import { snapshotOccupancy } from "@/modules/occupancy/service";
+import { walletCapabilities } from "@/modules/wallet/capabilities";
+import { appleWebService } from "@/modules/wallet/apple-config";
+import { notifyPassUpdates } from "@/modules/wallet/service";
+import { Http2ApnsClient } from "@/modules/wallet/apns";
+import { googleCredentialsFromEnv } from "@/modules/wallet/google";
+import { updateGooglePasses } from "@/modules/wallet/google-updates";
 import { resolveStudioSource } from "@/modules/arketa/factory";
 import { runSync } from "@/modules/arketa/sync";
 import { ProviderError } from "@/modules/arketa/errors";
@@ -114,6 +120,19 @@ export const JOB_HANDLERS: Record<JobType, JobHandler> = {
   sync_purchases: syncHandler(["purchases"], { backDays: 7, aheadDays: 0 }),
   evaluate_intro_offers: notImplemented("Introductory-offer evaluation"),
   evaluate_referrals: notImplemented("Referral evaluation"),
-  update_wallet_passes: notImplemented("Wallet pass updates"),
+  async update_wallet_passes({ db, job, now }) {
+    const org = orgOf(job);
+    const cap = walletCapabilities();
+    if (!cap.apple.available && !cap.google.available) return { skipped: true, reason: `No live wallet platform: ${cap.apple.reason} ${cap.google.reason}` };
+    const result: Record<string, unknown> = {};
+    const apple = cap.apple.available ? appleWebService() : null;
+    if (apple) result.apple = await notifyPassUpdates(db, { organizationId: org, passTypeId: apple.passTypeId, apns: new Http2ApnsClient({ cert: apple.credentials.signerCertificate, key: apple.credentials.signerPrivateKey, passphrase: apple.credentials.signerKeyPassphrase }), now });
+    const google = cap.google.available ? googleCredentialsFromEnv() : null;
+    if (google) {
+      const slug = (await db.query<{ slug: string }>("select slug from organizations where id = $1", [org])).rows[0]?.slug ?? "org";
+      result.google = await updateGooglePasses(db, { organizationId: org, orgSlug: slug, credentials: google, now });
+    }
+    return result;
+  },
 };
 

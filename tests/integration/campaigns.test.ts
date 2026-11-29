@@ -11,7 +11,7 @@ import {
   buildCampaignRecipients, budgetStatus, createCampaign, dispatchNotification, evaluateQuietClasses, processCampaignQueue, queueCampaign,
   recoverStuckNotifications, transitionCampaign, type CampaignStatus,
 } from "@/modules/campaigns/service";
-import { enrollReservationInPromotions, processAttendanceEvent } from "@/modules/loyalty/service";
+import { enrollReservationInPromotions, processAttendanceEvent, processPendingAttendance } from "@/modules/loyalty/service";
 import { evaluateMemberRisk } from "@/modules/retention/service";
 
 let db: Database;
@@ -462,5 +462,49 @@ describe("win-back campaigns", () => {
     if (row.status === "excluded") expect(row.exclusion_reason).toBe("no_suitable_class");
     expect(p.eligible + p.excluded).toBeGreaterThanOrEqual(2);
     void upcoming;
+  });
+});
+
+describe("bonus promotion created by a campaign", () => {
+  it("starting a bonus-stamp campaign publishes ONE promotion for the target class (idempotent), with terms", async () => {
+    const { org, classId } = await quietSetup();
+    await goodMember(org);
+    const id = await newCampaign(org, classId);
+    await buildCampaignRecipients(db, { organizationId: org.orgId, campaignId: id, now: NOW });
+    await approve(org, id);
+    await queueCampaign(db, { organizationId: org.orgId, campaignId: id, actor: owner(org), now: NOW });
+    await queueCampaign(db, { organizationId: org.orgId, campaignId: id, actor: owner(org), now: NOW });
+    const promos = (await db.query<{ id: string; multiplier: number; status: string; terms: string; class_selector: { class_ids: string[] } }>("select id, multiplier, status, terms, class_selector from promotions where campaign_id=$1", [id])).rows;
+    expect(promos).toHaveLength(1);
+    expect(promos[0]).toMatchObject({ multiplier: 2, status: "active", class_selector: { class_ids: [classId] } });
+    expect(promos[0].terms).toMatch(/verified attendance/);
+    expect((await one<{ promotion_id: string }>("select promotion_id from campaigns where id=$1", [id])).promotion_id).toBe(promos[0].id);
+  });
+
+  it("end to end: invited member books, is enrolled, attends after the campaign finished and earns exactly the promised bonus", async () => {
+    const { org, classId } = await quietSetup();
+    const m = await goodMember(org);
+    await enrolled(db, org.orgId, m);
+    const id = await newCampaign(org, classId);
+    await buildCampaignRecipients(db, { organizationId: org.orgId, campaignId: id, now: NOW });
+    await approve(org, id);
+    await queueCampaign(db, { organizationId: org.orgId, campaignId: id, actor: owner(org), now: NOW });
+    await processCampaignQueue(db, { organizationId: org.orgId, now: NOW, providers: createMockProviders() });
+
+    const bookedAt = addHours(NOW, 1);
+    const reservationId = await book(db, { orgId: org.orgId, classId, memberId: m, locId: org.locId, bookedAt });
+    await db.transaction((tx) => enrollReservationInPromotions(tx, { organizationId: org.orgId, reservationId, now: bookedAt }));
+    expect((await one<{ status: string }>("select status from campaigns where id=$1", [id])).status).toBe("completed"); // all messages delivered
+
+    // time passes: the class is held and the member checks in (verified)
+    await db.exec("alter table classes disable trigger classes_touch");
+    await db.query("update classes set starts_at = $2, ends_at = $3, status = 'completed' where id = $1", [classId, addHours(NOW, 2).toISOString(), addHours(NOW, 3).toISOString()]);
+    await db.exec("alter table classes enable trigger classes_touch");
+    await db.query(
+      `insert into attendance_events (organization_id, source, external_id, reservation_id, class_id, member_id, location_id, status, occurred_at, verified)
+       values ($1,'test',$2,$3,$4,$5,$6,'checked_in',$7,true)`, [org.orgId, `att-${id}`, reservationId, classId, m, org.locId, addHours(NOW, 2).toISOString()]);
+    const batch = await processPendingAttendance(db, { organizationId: org.orgId, now: addHours(NOW, 4) });
+    expect(batch).toMatchObject({ awarded: 1, bonusStamps: 1 });
+    expect((await one<{ n: number }>("select lifetime_stamps n from loyalty_accounts where member_id=$1", [m])).n).toBe(2);
   });
 });

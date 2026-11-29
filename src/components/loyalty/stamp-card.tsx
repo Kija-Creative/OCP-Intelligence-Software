@@ -101,11 +101,11 @@ export function LoyaltyCard({ card, programName, accountCode, orgShortName }: { 
 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-bold uppercase tracking-[0.18em] text-white/80">{orgShortName} · {programName}</p>
+          <p className="truncate text-base font-bold uppercase tracking-[0.1em] text-white/80">{orgShortName} · {programName}</p>
           <h2 id="card-title" className="mt-1 text-4xl font-extrabold uppercase leading-none tracking-tight">Card {card.currentCycle}</h2>
         </div>
         <div className="text-right">
-          <p className="text-sm font-semibold uppercase tracking-wide text-white/80">Card number</p>
+          <p className="text-base font-semibold uppercase tracking-wide text-white/80">Card number</p>
           <p className="mt-0.5 rounded-lg bg-white/15 px-2.5 py-1 font-mono text-base font-bold tracking-wider">{accountCode}</p>
         </div>
       </div>
@@ -160,8 +160,8 @@ export function LoyaltyCard({ card, programName, accountCode, orgShortName }: { 
       </ul>
 
       <dl className="mt-4 grid grid-cols-2 gap-3 text-white">
-        <div className="rounded-xl bg-white/10 px-3 py-2"><dt className="text-sm font-semibold uppercase tracking-wide text-white/80">Lifetime stamps</dt><dd className="text-2xl font-extrabold tabular-nums">{card.lifetimeStamps}</dd></div>
-        <div className="rounded-xl bg-white/10 px-3 py-2"><dt className="text-sm font-semibold uppercase tracking-wide text-white/80">Cards completed</dt><dd className="text-2xl font-extrabold tabular-nums">{card.completedCycles}</dd></div>
+        <div className="rounded-xl bg-white/10 px-3 py-2"><dt className="text-base font-semibold uppercase tracking-wide text-white/80">Lifetime stamps</dt><dd className="text-2xl font-extrabold tabular-nums">{card.lifetimeStamps}</dd></div>
+        <div className="rounded-xl bg-white/10 px-3 py-2"><dt className="text-base font-semibold uppercase tracking-wide text-white/80">Cards completed</dt><dd className="text-2xl font-extrabold tabular-nums">{card.completedCycles}</dd></div>
       </dl>
     </section>
   );

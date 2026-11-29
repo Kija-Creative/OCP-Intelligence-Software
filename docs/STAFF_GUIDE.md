@@ -1,0 +1,22 @@
+# Studio staff operating guide
+
+## Front desk: redeeming a reward (Rewards page)
+1. Ask the member to open their card (`/member`) → **Show at the desk** on the reward. They see a QR code and an 8-character code.
+2. On **Rewards**, scan the QR (a scanner that types text works) or type the code, then **Look up**. Check the member's first name and the reward.
+3. Choose your studio and press **Redeem**. Each outcome is explained: *already redeemed*, *expired*, *wrong studio*, *code expired (ask them to refresh)*.
+4. **Guest passes and class credits are not delivered automatically.** A **fulfillment task** appears: grant it in Arketa, then press **Mark done**. Never tell a member it is applied until you have done so.
+5. Redemptions cannot be undone by front desk. If a mistake happens, tell a manager (a compensating correction is recorded, history is never edited).
+
+## Managers (assigned studios)
+* **Classes**: upcoming fill, quiet classes, class-level history. **Members**: search, risk explanation, consent (read-only), exclude someone from automated messages (reason required).
+* **Stamp corrections**: member page → adjust or reverse an entry (reason required; history is kept).
+* **Campaigns**: you can draft and preview; **approval needs an owner/administrator**.
+
+## Owners and administrators
+* **Campaigns**: *Build recipients* shows who will be messaged, who is excluded and why, the holdout group, and **estimated** costs. *Approve* → *Queue & start*. Sends currently go to **mock** providers until live messaging is activated (see `docs/ACTIVATION.md`). Cancelling stops new messages; stamps already promised are still honoured.
+* **Settings**: thresholds, quiet hours, frequency caps, costs, monthly budget (and approved exceptions), promotional-sending switch (owner only).
+* **Automations**: job health, dead-letter retry, run now. A job marked **SKIPPED** did not run for the stated reason.
+* **Reports**: CSV exports (audited) and printable weekly/monthly views.
+
+## What the numbers mean
+*Reserved occupancy* = confirmed ÷ bookable spots. *Attended occupancy* = verified check-ins ÷ bookable spots. **ESTIMATE** badges are calculations, not recorded facts. *Direct campaign bookings* are not proof a message caused a booking; only a campaign's holdout comparison estimates lift.

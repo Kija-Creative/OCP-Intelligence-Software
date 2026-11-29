@@ -1,0 +1,62 @@
+import { staffContext } from "@/lib/context";
+import { parseFilters } from "@/components/dashboard/filter-bar";
+import { EmptyState, Notice, PageHeader, num } from "@/components/shared/ui";
+import { ClassFilters, WINDOW_DAYS, type ClassQuery } from "@/components/classes/class-filters";
+import { ClassTable } from "@/components/classes/class-table";
+import { loadOccupancyConfig } from "@/modules/occupancy/service";
+import { classBadges, classList, loadFilterOptions } from "@/modules/reporting/studio";
+
+export const metadata = { title: "Classes" };
+
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+export default async function ClassesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const ctx = await staffContext("reports.view");
+  const sp = await searchParams;
+
+  const options = await ctx.run((tx) => loadFilterOptions(tx, ctx.org.id));
+  const f = parseFilters(sp, { studios: options.studios.map((s) => s.id), instructors: options.instructors.map((i) => i.id), classTypes: options.classTypes.map((t) => t.id) });
+  const daysRaw = Number(first(sp.days));
+  const query: ClassQuery = {
+    when: first(sp.when) === "past" ? "past" : "upcoming",
+    days: (WINDOW_DAYS as readonly number[]).includes(daysRaw) ? daysRaw : 7,
+    studio: f.studio, instructor: f.instructor, classType: f.classType, canceled: first(sp.canceled) === "1",
+  };
+  const scope = f.studio ? [f.studio] : ctx.locationScope;
+
+  const { list, cfg } = await ctx.run(async (tx) => ({
+    cfg: (await loadOccupancyConfig(tx, ctx.org.id)).cfg,
+    list: await classList(tx, {
+      organizationId: ctx.org.id, now: ctx.now, direction: query.when, days: query.days, locationIds: scope,
+      instructorId: f.instructor, classTypeId: f.classType, includeCanceled: query.canceled,
+    }),
+  }));
+  const quiet = query.when === "upcoming" ? list.items.filter((c) => classBadges(c, cfg).some((b) => b.key === "quiet")).length : 0;
+
+  return (
+    <>
+      <PageHeader title="Classes"
+        subtitle={query.when === "upcoming"
+          ? `Next ${query.days === 1 ? "24 hours" : `${query.days} days`}, soonest first. Fill is confirmed reservations ÷ bookable spots.`
+          : `Last ${query.days === 1 ? "24 hours" : `${query.days} days`}, most recent first. Attendance is verified check-ins.`} />
+      <ClassFilters query={query} studios={options.studios} instructors={options.instructors} classTypes={options.classTypes} />
+
+      {list.items.length === 0 ? (
+        <EmptyState title={`No ${query.when} classes match`}>Try a longer window or clear a filter. Canceled classes are hidden unless you include them.</EmptyState>
+      ) : (
+        <div className="space-y-4">
+          <p className="text-muted" aria-live="polite">
+            {num(list.items.length)} class{list.items.length === 1 ? "" : "es"}{list.truncated ? "+" : ""}
+            {query.when === "upcoming" && quiet > 0 ? ` · ${num(quiet)} quiet` : ""}
+          </p>
+          {list.truncated && <Notice tone="info">Showing the first {num(list.items.length)} classes. Narrow the window or add a filter to see the rest.</Notice>}
+          <ClassTable items={list.items} cfg={cfg} tz={ctx.org.tz} mode={query.when} />
+          <p className="text-muted">
+            Quiet = below {Math.round(cfg.lowOccupancyThreshold * 100)}% reserved with at least {cfg.minOpenSpots} spots open. Nearly full = at or above the {Math.round(cfg.targetOccupancy * 100)}% target.
+            Both thresholds are set for your organization. &quot;Typical for slot&quot; is the same studio, weekday and start hour over the previous weeks.
+          </p>
+        </div>
+      )}
+    </>
+  );
+}

@@ -113,6 +113,13 @@ export interface MemberListRow {
 
 export interface MemberListResult { rows: MemberListRow[]; total: number; page: number; pageSize: number; pageCount: number }
 
+/**
+ * "Current membership" preference, identical to the `current_memberships` view (migration 0009): active, then
+ * frozen, then anything else; newest first. The view is not granted to the staff database role, so reading it
+ * under row-level security fails; this reads the table (which RLS does protect) with the same ordering.
+ */
+const CURRENT_MEMBERSHIP_ORDER = "case ms.status when 'active' then 1 when 'frozen' then 2 else 3 end, ms.as_of desc, ms.id";
+
 const ORDER_SQL: Record<MemberSort, string> = {
   name: "lower(m.last_name), lower(m.first_name), m.id",
   risk: "rs.score desc nulls last, lower(m.last_name), lower(m.first_name), m.id",
@@ -150,7 +157,10 @@ export async function listMembers(q: Queryable, organizationId: string, query: M
             (count(*) over ())::int as total
        from members m
        left join locations loc on loc.id = m.preferred_location_id
-       left join current_memberships cm on cm.member_id = m.id
+       left join lateral (
+            select ms.membership_type, ms.status, ms.plan_name from membership_snapshots ms
+             where ms.member_id = m.id and ms.organization_id = m.organization_id
+             order by ${CURRENT_MEMBERSHIP_ORDER} limit 1) cm on true
        left join lateral (
             select s.classification, s.score, s.as_of from member_risk_snapshots s
              where s.member_id = m.id and s.organization_id = m.organization_id order by s.as_of desc limit 1) rs on true
@@ -217,7 +227,8 @@ export async function loadMemberProfile(q: Queryable, input: { organizationId: s
   if (!row) return null;
 
   const mem = await q.query<{ membership_type: string; plan_name: string | null; status: string; started_at: Date | null; ends_at: Date | null; credits_remaining: number | null }>(
-    "select membership_type, plan_name, status, started_at, ends_at, credits_remaining from current_memberships where member_id = $1 and organization_id = $2", [id, org]);
+    `select ms.membership_type, ms.plan_name, ms.status, ms.started_at, ms.ends_at, ms.credits_remaining from membership_snapshots ms
+      where ms.member_id = $1 and ms.organization_id = $2 order by ${CURRENT_MEMBERSHIP_ORDER} limit 1`, [id, org]);
   const risk = await q.query<{ as_of: string; score: number; classification: RiskClass; factors: unknown; days_since_last_attendance: number | null; config_version: number }>(
     `select as_of::text as as_of, score, classification, factors, days_since_last_attendance, config_version
        from member_risk_snapshots where member_id = $1 and organization_id = $2 order by as_of desc limit 6`, [id, org]);
@@ -381,9 +392,13 @@ export async function reverseMemberLedgerEntry(
   db: Database,
   input: { organizationId: string; memberId: string; entryId: string; reason: string; staffUserId: string },
 ) {
-  const entry = await withActor(db, { kind: "staff", userId: input.staffUserId }, (tx) => tx.query<{ id: string }>(
-    "select id from loyalty_ledger where id = $1 and organization_id = $2 and member_id = $3", [input.entryId, input.organizationId, input.memberId]));
+  const entry = await withActor(db, { kind: "staff", userId: input.staffUserId }, (tx) => tx.query<{ id: string; entry_type: string; reversed: boolean }>(
+    `select l.id, l.entry_type, exists (select 1 from loyalty_ledger x where x.reverses_entry_id = l.id) as reversed
+       from loyalty_ledger l where l.id = $1 and l.organization_id = $2 and l.member_id = $3`, [input.entryId, input.organizationId, input.memberId]));
   if (!entry.rows[0]) throw new MemberAdminError("entry_not_found", "That ledger entry was not found for this member.");
+  // Checked here (before the service) so a stale form gets the accurate message even when the balance is too low to reverse.
+  if (entry.rows[0].entry_type === "reversal") throw new LoyaltyError("cannot_reverse_reversal", "A reversal cannot itself be reversed");
+  if (entry.rows[0].reversed) throw new LoyaltyError("already_reversed", "This entry has already been reversed");
   return db.transaction((tx) => reverseLedgerEntry(tx, {
     organizationId: input.organizationId, entryId: input.entryId, reason: input.reason, staffUserId: input.staffUserId,
   }));

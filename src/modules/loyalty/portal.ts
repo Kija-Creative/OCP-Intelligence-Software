@@ -22,6 +22,7 @@ import { isAllowedBookingUrl } from "@/lib/security/urls";
 import { rateLimit } from "@/lib/security/rate-limit";
 import { safeEqual, sha256 } from "@/lib/security/crypto";
 import { addDays, addMinutes, localParts } from "@/lib/time";
+import { optInMember, unsubscribeMember } from "@/modules/notifications/consent";
 import { evaluateSendPolicy } from "@/modules/notifications/policy";
 import { appendFooter } from "@/modules/notifications/templates";
 import { getProviders, type MessageProvider } from "@/modules/notifications/providers";
@@ -478,6 +479,9 @@ export interface RecommendedClass {
   link: VerifiedLink | null;
 }
 
+/** Classes are suggested when they start within this many days. */
+export const RECOMMEND_WINDOW_DAYS = 7;
+
 export interface RecommendationResult {
   classes: RecommendedClass[];
   basis: { studioId: string | null; studioName: string | null; hours: number[]; kind: "studio_and_hours" | "studio_only" | "no_preferences" };
@@ -501,7 +505,7 @@ export async function recommendedClasses(db: Database, input: {
   brandingScheduleUrl: string | null; allowedHosts: string[]; days?: number; limit?: number;
 }): Promise<RecommendationResult> {
   const org = input.organizationId;
-  const days = input.days ?? 7;
+  const days = input.days ?? RECOMMEND_WINDOW_DAYS;
   const limit = input.limit ?? 6;
 
   // SYSTEM, one member, one org: the derived attendance profile is not readable by members.
@@ -689,12 +693,18 @@ export async function getPreferences(tx: Queryable, memberId: string): Promise<P
   return { email: view("email"), sms: view("sms"), preferredStudioId: member.preferred_location_id, studios: loc.rows };
 }
 
-export type ConsentResult = { ok: true; status: ConsentStatus } | { ok: false; error: "no_address" | "forbidden" };
+export type ConsentResult =
+  | { ok: true; status: ConsentStatus; /** Opted in, but a bounce/complaint suppression still blocks this address until the studio resolves it. */ blockedByHardSuppression: boolean }
+  | { ok: false; error: "no_address" | "forbidden" };
 
 /**
- * Records the member's explicit promotional opt-in / opt-out for one channel. The write runs as the
- * MEMBER (RLS policy member_manage_own), so it can only ever touch that member's own row; the audit
- * entry is written separately by the trusted context (members cannot insert audit rows).
+ * Records the member's explicit promotional opt-in / opt-out for one channel.
+ *  1. The preference write runs as the MEMBER (RLS policy member_manage_own), so it can only ever touch
+ *     that member's own row, and records source 'member_portal' plus the wording version shown.
+ *  2. The shared consent helpers then keep the suppression list coherent: opting out also suppresses
+ *     the current address; opting back in lifts only the suppression the member's own unsubscribe made
+ *     (bounces and complaints are never lifted here).
+ *  3. The audit entry is written by the trusted context (members cannot insert audit rows).
  */
 export async function updateConsent(db: Database, input: {
   organizationId: string; memberId: string; channel: "email" | "sms"; status: "opted_in" | "opted_out"; now?: Date;
@@ -722,11 +732,19 @@ export async function updateConsent(db: Database, input: {
     throw err;
   }
   if (outcome === "no_address") return { ok: false, error: "no_address" };
+
+  let blocked = false;
+  if (input.status === "opted_in") {
+    const r = await optInMember(db, { organizationId: input.organizationId, memberId: input.memberId, channel: input.channel, source: "member_portal", consentTextVersion: CONSENT_TEXT_VERSION, actor });
+    blocked = r.status === "opted_in" && r.blockedByHardSuppression;
+  } else {
+    await unsubscribeMember(db, { organizationId: input.organizationId, memberId: input.memberId, channel: input.channel, source: "member_portal", reason: "unsubscribe", actor });
+  }
   await audit(db, {
     organizationId: input.organizationId, actor, action: "consent.updated", entityType: "communication_preferences", entityId: input.memberId,
-    metadata: { channel: input.channel, category: "promotional", status: input.status, consent_text_version: CONSENT_TEXT_VERSION, source: "member_portal" },
+    metadata: { channel: input.channel, category: "promotional", status: input.status, consent_text_version: CONSENT_TEXT_VERSION, source: "member_portal", blocked_by_hard_suppression: blocked },
   });
-  return { ok: true, status: input.status };
+  return { ok: true, status: input.status, blockedByHardSuppression: blocked };
 }
 
 /**
@@ -770,7 +788,7 @@ export const enrollInputSchema = z.object({
 });
 
 export type EnrollResult =
-  | { status: "invalid"; errors: { email?: string; phoneLast4?: string; acceptedTerms?: string } }
+  | { status: "invalid"; errors: { slug?: string; email?: string; phoneLast4?: string; acceptedTerms?: string } }
   | { status: "rate_limited"; retryAfterSeconds: number }
   /** Identical for a match, no match and a wrong phone. `demoLink` exists ONLY in demonstration deployments. */
   | { status: "accepted"; message: string; demoLink?: string };
@@ -939,6 +957,8 @@ export interface EnrollPageData {
   org: { id: string; name: string; slug: string; isDemo: boolean; branding: OrgBranding };
   program: {
     name: string; cycleLength: number; stampsPerClass: number; terms: string | null; eligibility: string[];
+    /** When enabled, classes since the cutoff (yyyy-mm-dd) may be credited as described in the terms. */
+    historicalCreditCutoff: string | null;
     rewards: { id: string; name: string; description: string | null; rewardType: string; milestoneStamps: number; repeatEachCycle: boolean; expirationDays: number | null; terms: string | null }[];
   } | null;
 }
@@ -959,8 +979,10 @@ export async function loadEnrollPage(db: Database, slug: string): Promise<Enroll
   const org = await orgBySlug(db, slug);
   if (!org) return null;
   const base: EnrollPageData["org"] = { id: org.id, name: org.name, slug: org.slug, isDemo: org.is_demo, branding: mergeConfig(DEFAULT_BRANDING, org.branding) };
-  const prog = await db.query<{ id: string; name: string; cycle_length: number; stamps_per_class: number; terms: string | null; eligibility: Record<string, unknown> }>(
-    "select id, name, cycle_length, stamps_per_class, terms, eligibility from loyalty_programs where organization_id = $1 and status = 'active'", [org.id]);
+  const prog = await db.query<{ id: string; name: string; cycle_length: number; stamps_per_class: number; terms: string | null; eligibility: Record<string, unknown>; credit_cutoff: string | null }>(
+    `select id, name, cycle_length, stamps_per_class, terms, eligibility,
+            case when historical_credit_enabled then historical_credit_cutoff::text end as credit_cutoff
+       from loyalty_programs where organization_id = $1 and status = 'active'`, [org.id]);
   const p = prog.rows[0];
   if (!p) return { org: base, program: null };
   const rules = await db.query<{ id: string; name: string; description: string | null; reward_type: string; milestone_stamps: number; repeat_each_cycle: boolean; expiration_days: number | null; terms: string | null }>(
@@ -970,7 +992,7 @@ export async function loadEnrollPage(db: Database, slug: string): Promise<Enroll
   return {
     org: base,
     program: {
-      name: p.name, cycleLength: p.cycle_length, stampsPerClass: p.stamps_per_class, terms: p.terms,
+      name: p.name, cycleLength: p.cycle_length, stampsPerClass: p.stamps_per_class, terms: p.terms, historicalCreditCutoff: p.credit_cutoff,
       eligibility: describeEligibility(p.eligibility, new Map(loc.rows.map((l) => [l.id, l.name] as const))),
       rewards: rules.rows.map((r) => ({ id: r.id, name: r.name, description: r.description, rewardType: r.reward_type, milestoneStamps: r.milestone_stamps, repeatEachCycle: r.repeat_each_cycle, expirationDays: r.expiration_days, terms: r.terms })),
     },

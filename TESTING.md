@@ -12,9 +12,9 @@ plus the Playwright suites below and a run of the integration suite on **real Po
 
 | Layer | Command | What it runs on | Files / tests |
 |---|---|---|---|
-| Unit + integration | `npm run test` | Vitest, embedded **PGlite** (real Postgres in WASM, in-process, no setup) | 30 files, **712 tests** |
-| Same suite, real Postgres | `TEST_DATABASE_URL=postgres://… npm run test:pg` | Postgres 16, one throwaway database per test file | the same 712 tests |
-| End-to-end | `npm run build && npm run test:e2e` | Playwright against the **production build** (`next start -p 3100`) in demonstration mode | 3 specs, 15 test runs (desktop + mobile) |
+| Unit + integration | `npm run test` | Vitest, embedded **PGlite** (real Postgres in WASM, in-process, no setup) | 31 files, **736 tests** |
+| Same suite, real Postgres | `TEST_DATABASE_URL=postgres://… npm run test:pg` | Postgres 16, one throwaway database per test file | the same 736 tests |
+| End-to-end | `npm run build && npm run test:e2e` | Playwright against the **production build** (`next start -p 3100`) in demonstration mode | 4 specs, 18 test runs (desktop + mobile) |
 | Dependencies | `npm audit` | | 0 vulnerabilities |
 
 ### Why two database engines
@@ -37,7 +37,8 @@ npx playwright test workflow.spec.ts --project=desktop
 | Spec | Covers |
 |---|---|
 | `workflow.spec.ts` | One 15-step journey: staff sign-in → a not-yet-enrolled member enrolls on the public page (generic response) → attendance sync creates stamps → 5-stamp milestone → reward available → front desk redeems → second redemption rejected → quiet class detected, campaign drafted → administrator previews recipients and approves → mock provider records the send → invited member books, class is held, member checks in → bonus stamps issued exactly once → campaign analytics show the direct booking, honestly labelled |
-| `layout.spec.ts` | Every staff route (20) renders with an h1, no error boundary, **no horizontal page scroll** at 1360 px and Pixel 7; primary navigation reachable; member portal pages; public enrollment; unknown/expired links and private endpoints fail safely (401/405/307) |
+| `layout.spec.ts` | Every staff route (20) renders with an h1, no error boundary, **no horizontal page scroll** at 1360 px and Pixel 7; primary navigation reachable; member portal pages; public enrollment; home/sign-in pages; **the internal product name never appears** on any staff, member or public page; unknown/expired links and private endpoints fail safely (401/405/307) |
+| `branding.spec.ts` | A logo configured in Settings → Branding replaces the name mark in the dashboard; `javascript:` and other unsafe values are rejected; the setting is restored |
 | `a11y.spec.ts` | axe-core WCAG 2.1 A/AA on every staff route (both sizes), member portal pages, public enrollment, login and signed-out screen |
 
 ## What the Vitest suites cover
@@ -55,7 +56,7 @@ npx playwright test workflow.spec.ts --project=desktop
 | Wallet | `integration/wallet` (20): PassKit web service, signature verification against OpenSSL, APNs push, Google Wallet JWT |
 | Security | `integration/security` (35): cross-tenant read/insert/update/delete, org-move, dual-role users, deactivation, anon role, context leakage; every tenant table has RLS and an org index |
 | Reporting and exports | `integration/reporting-*` (185 across five files), `unit/reporting-format` (4): dashboards, permission scoping, audited CSV exports |
-| Settings / operations | `integration/settings` (47), `organizations` (6), `demo-tools` (5), `migrations` (3), `unit/logging` (4) |
+| Settings / operations | `integration/settings` (48), `organizations` (6), `demo-tools` (5), `migrations` (3), `unit/logging` (4), `unit/branding` (23: logo reference validation, client-facing links carry no product name) |
 
 ## Not covered (be honest)
 * No test has ever talked to a live Arketa, Supabase, Vercel, Resend, Twilio, Apple Wallet or Google Wallet service. Those paths are verified against doubles, fixtures and locally generated certificates/keys only.

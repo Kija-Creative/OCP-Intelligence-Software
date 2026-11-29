@@ -37,7 +37,7 @@ export async function bootstrapOrganization(db: Database, raw: BootstrapInput): 
 
     const org = await tx.query<{ id: string }>("insert into organizations (slug, name, is_demo) values ($1,$2,false) returning id", [i.slug, i.name]);
     const orgId = org.rows[0].id;
-    const branding = { ...DEFAULT_BRANDING, name: i.name, shortName: i.shortName ?? i.name.slice(0, 3).toUpperCase(), supportEmail: i.supportEmail ?? i.ownerEmail };
+    const branding = { ...DEFAULT_BRANDING, logoUrl: undefined, name: i.name, shortName: i.shortName ?? i.name.slice(0, 3).toUpperCase(), supportEmail: i.supportEmail ?? i.ownerEmail };
     const messaging = { ...DEFAULT_MESSAGING_CONFIG, business: { name: i.name, supportEmail: i.supportEmail ?? i.ownerEmail, mailingAddress: "Set the registered business address in Settings before sending any message" } };
     await tx.query(
       `insert into organization_settings (organization_id, timezone, branding, retention_config, occupancy_config, messaging_config, cost_config, promotional_sending_enabled)

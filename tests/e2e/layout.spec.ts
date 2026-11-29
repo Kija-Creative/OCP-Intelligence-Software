@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectNoHorizontalOverflow, newStaffPage } from "./helpers";
+import { expectNoHorizontalOverflow, expectNoProductName, newStaffPage } from "./helpers";
 
 /**
  * Responsive and rendering checks. Runs in the `desktop` project (1360 px) and the `mobile` project (Pixel 7).
@@ -29,6 +29,7 @@ test.describe("staff dashboard", () => {
       await expect(p.getByRole("heading", { level: 1 }).first(), route).toBeVisible();
       expect(await p.getByRole("main").innerText(), route).not.toMatch(ERROR_TEXT);
       await expectNoHorizontalOverflow(p, route);
+      await expectNoProductName(p, route);
     }
   });
 
@@ -38,7 +39,7 @@ test.describe("staff dashboard", () => {
     await context.addCookies(await page.context().cookies());
     const p = await context.newPage();
     await p.goto("/dashboard");
-    if ((viewport?.width ?? 1360) < 1024) await p.getByText(/Intelligence/).first().click(); // opens the CSS-only menu (<details>)
+    if ((viewport?.width ?? 1360) < 1024) await p.locator("summary").first().click(); // opens the CSS-only menu (<details>)
     await expect(p.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Classes" })).toBeVisible();
   });
 });
@@ -59,6 +60,7 @@ test.describe("member portal and public pages", () => {
       await p.waitForLoadState("networkidle").catch(() => undefined);
       expect(await p.getByRole("main").innerText(), route).not.toMatch(ERROR_TEXT);
       await expectNoHorizontalOverflow(p, route);
+      await expectNoProductName(p, route);
     }
     // wallet is honest: nothing is presented as a live wallet pass without credentials
     await p.goto("/member/wallet");
@@ -71,6 +73,7 @@ test.describe("member portal and public pages", () => {
     const p = await context.newPage();
     await p.goto("/enroll/oak-cliff-pilates-demo");
     await expectNoHorizontalOverflow(p, "/enroll");
+    await expectNoProductName(p, "/enroll");
     await expect(p.getByLabel("Email address")).toBeVisible();
     await p.getByLabel("Email address").fill("nobody.at.all@example.test");
     await p.getByLabel("Last 4 digits of your phone number").fill("0000");
@@ -78,6 +81,17 @@ test.describe("member portal and public pages", () => {
     await p.getByRole("button", { name: "Email me a secure link" }).click();
     await expect(p.getByText(/If we found a matching record/i)).toBeVisible();
     await expect(p.locator('a[href*="/member/access/"]')).toHaveCount(0); // no match => no link, and no different message
+  });
+
+  test("the home and sign-in pages show the studio, not the internal product name", async ({ page }) => {
+    for (const route of ["/", "/login", "/member/signed-out"]) {
+      await page.goto(route, { waitUntil: "commit", timeout: 180_000 });
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 180_000 });
+      await expectNoProductName(page, route);
+    }
+    await page.goto("/login");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(/sign in/i);
+    await expect(page).toHaveTitle(/Oak Cliff Pilates/);
   });
 
   test("unknown or expired member links and private areas fail safely", async ({ page }) => {

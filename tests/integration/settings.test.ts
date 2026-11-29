@@ -89,6 +89,17 @@ describe("branding", () => {
     expect(JSON.stringify(log.metadata)).not.toContain("teststudio.test");
   });
 
+  it("saves, clears and preserves the logo reference (omitted = keep, empty = none)", async () => {
+    await updateSettingsSection(db, ownerA, "branding", { ...valid, logoUrl: "/brand/ocp-logo.svg" });
+    expect((await loadSettings(db, A.orgId)).branding.logoUrl).toBe("/brand/ocp-logo.svg");
+    await updateSettingsSection(db, ownerA, "branding", { ...valid, name: "Test Studio 2" }); // no logoUrl sent
+    expect((await loadSettings(db, A.orgId)).branding.logoUrl).toBe("/brand/ocp-logo.svg");
+    await updateSettingsSection(db, ownerA, "branding", { ...valid, name: "Test Studio 2", logoUrl: "" });
+    expect((await loadSettings(db, A.orgId)).branding.logoUrl).toBeNull();
+    await expect(updateSettingsSection(db, ownerA, "branding", { ...valid, logoUrl: "javascript:alert(1)" })).rejects.toThrow();
+    await updateSettingsSection(db, ownerA, "branding", { ...valid, logoUrl: "https://cdn.test/logo.png" }); // restore for later tests
+  });
+
   it("an unchanged submission writes and audits nothing", async () => {
     const before = (await auditActions(A.orgId, "settings.branding")).length;
     const res = await updateSettingsSection(db, ownerA, "branding", valid);

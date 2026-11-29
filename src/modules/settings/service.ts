@@ -131,7 +131,7 @@ const SPECS: Record<Section, SectionSpec> = {
     column: "branding", defaults: DEFAULT_BRANDING, schema: brandingSchema,
     patch: (raw) => {
       const p = raw as z.output<typeof brandingSchema>;
-      return { ...p, scheduleUrl: p.scheduleUrl || null, membershipUrl: p.membershipUrl || null, termsUrl: p.termsUrl || null };
+      return { ...p, ...(p.logoUrl === undefined ? {} : { logoUrl: p.logoUrl || null }), scheduleUrl: p.scheduleUrl || null, membershipUrl: p.membershipUrl || null, termsUrl: p.termsUrl || null };
     },
   },
   retention: { column: "retention_config", defaults: DEFAULT_RETENTION_CONFIG, schema: retentionSchema, patch: (raw) => ({ ...(raw as z.output<typeof retentionSchema>) }), versioned: true },

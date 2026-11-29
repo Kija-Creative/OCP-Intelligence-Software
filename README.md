@@ -1,4 +1,6 @@
-# OCP Intelligence
+# OCP Intelligence (internal name)
+
+> **Naming:** "OCP Intelligence" is the internal product name. Clients (studio staff and members) see the studio's own logo and name, never this title. See `docs/BRANDING.md` for the naming policy and how to add the real logo.
 
 Multi-tenant fitness **loyalty, retention, occupancy-optimisation and revenue-intelligence** platform by **Kija Creative**. First tenant: **Oak Cliff Pilates** (three Dallas studios). Arketa stays the system of record; OCP Intelligence supplements it.
 
@@ -29,7 +31,7 @@ Open `/login` and pick a demo account (Owner, Administrator, Manager, Front desk
 | `npm run job:run` | worker entry for the durable job queue |
 
 ## Documentation map
-`IMPLEMENTATION_STATUS.md` (read first) · `CLAUDE.md` (project rules) · `ARCHITECTURE.md` · `DATABASE.md` · `INTEGRATIONS.md` · `BUSINESS_RULES.md` · `SECURITY.md` · `TESTING.md` · `DEPLOYMENT.md` · `COST_MODEL.md` · `docs/` (staff guide, activation checklist, pilot plan, CSV formats, executive reporting).
+`IMPLEMENTATION_STATUS.md` (read first) · `CLAUDE.md` (project rules) · `ARCHITECTURE.md` · `DATABASE.md` · `INTEGRATIONS.md` · `BUSINESS_RULES.md` · `SECURITY.md` · `TESTING.md` · `DEPLOYMENT.md` · `COST_MODEL.md` · `docs/` (branding and naming, staff guide, activation checklist, pilot plan, CSV formats, executive reporting).
 
 ## Safety posture
 No real customer messages, no writes to Arketa, no purchases, no real member data during development. Live behaviour requires explicit configuration: `LIVE_ARKETA_ENABLED`, `MESSAGING_ENABLED` + a live connection + credentials (+ the per-organization promotional switch), `WALLET_LIVE_ENABLED` + credentials.

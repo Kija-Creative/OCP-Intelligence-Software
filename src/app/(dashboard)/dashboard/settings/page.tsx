@@ -45,7 +45,7 @@ export default async function SettingsPage() {
           <Card title={<span id="branding">Branding</span>}>
             {!scheduleHostOk && <div className="mb-4"><Notice tone="warn" title="The schedule page's host is not an allowed link host">Messages will refuse to link to it (and be suppressed as “no verified link”) until its host is added under Messaging → Allowed link hosts.</Notice></div>}
             <BrandingForm defaults={{
-              name: s.branding.name, shortName: s.branding.shortName, supportEmail: s.branding.supportEmail,
+              name: s.branding.name, shortName: s.branding.shortName, supportEmail: s.branding.supportEmail, logoUrl: s.branding.logoUrl ?? "",
               scheduleUrl: s.branding.scheduleUrl ?? "", membershipUrl: s.branding.membershipUrl ?? "", termsUrl: s.branding.termsUrl ?? "",
               primaryColor: s.branding.primaryColor, accentColor: s.branding.accentColor, inkColor: s.branding.inkColor,
             }} />

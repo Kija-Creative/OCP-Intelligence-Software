@@ -14,12 +14,13 @@ OCP Intelligence is a **complete, tested demonstration build** of Phases A–D p
 |---|---|
 | `npm run lint` | clean |
 | `npm run typecheck` | clean |
-| `npm run test` (PGlite) | **30 files, 712 tests pass** |
-| Same suite on **real Postgres 16** (`TEST_DATABASE_URL`) | **712 / 712 pass** (re-run on the final tree against a local throwaway Postgres 16) |
+| `npm run test` (PGlite) | **31 files, 736 tests pass** |
+| Same suite on **real Postgres 16** (`TEST_DATABASE_URL`) | **736 / 736 pass** (re-run on the final tree against a local throwaway Postgres 16) |
 | `npm run build` | exit 0, 45 routes |
 | `npm audit` | 0 vulnerabilities |
 | Playwright `workflow.spec` (15-step journey) | pass, desktop |
-| Playwright `layout.spec` | 10 / 10 pass (20 staff routes + member + public, desktop and Pixel 7, no horizontal overflow) |
+| Playwright `layout.spec` | 12 / 12 pass (20 staff routes + member + public, desktop and Pixel 7, no horizontal overflow, no internal product name on any page) |
+| Playwright `branding.spec` (logo setting) | pass, desktop |
 | Playwright `a11y.spec` (axe-core WCAG 2.1 A/AA) | 4 / 4 pass (every staff route, member portal, public pages; desktop and mobile) after fixing one finding |
 
 Detailed commands and coverage map: `TESTING.md`.
@@ -34,6 +35,10 @@ Detailed commands and coverage map: `TESTING.md`.
 | **E Expansion** | intro-offer conversion, referral engine, last-minute vacancy alerts, detailed financial analysis, richer multi-tenant branding | ❌ **not built.** `evaluate_intro_offers` and `evaluate_referrals` jobs exist as stubs that report `skipped` (shown as "skipped", never as success); the referrals page is a labelled stub. Basic revenue/cost reporting and per-org branding (name, colours, support contact) exist. |
 | **F Validation** | full test gates, real-Postgres run, e2e, responsive layout, axe accessibility | ✅ done (see gaps below) |
 | **G Deployment readiness** | `vercel.json` (cron every 5 min), `.github/workflows/ci.yml`, `.env.example`, `DEPLOYMENT.md`, `docs/ACTIVATION.md`, org bootstrap script (`npm run org:create`) | ✅ prepared; ❌ **nothing deployed, no deployment claimed** |
+
+## Branding (client-facing identity)
+* "OCP Intelligence" is **internal only**. Page titles, headers, sign-in, member portal, enrollment page and message links now use the studio's own identity (`BrandMark`: logo when configured, otherwise the studio name). An e2e check fails if the product name appears on any staff, member or public page.
+* **The OCP logo has not been applied because the file was not available** (website unreachable; no logo in any accessible repository). Nothing was drawn or approximated. Drop it at `public/brand/ocp-logo.svg` (or `.png` / `.webp`) and rebuild, or set Settings → Branding → Logo. Details and the remaining logo-less surfaces (Apple pass artwork, favicon): `docs/BRANDING.md`.
 
 ## Next actionable task
 Phase E (unblocked, needs no credentials): intro-offer conversion tracking → referral engine → vacancy alerts → financial analysis. Start with migrations (referral / intro-offer / vacancy tables are not in the schema yet), then module services, jobs, UI, tests. Do not claim Phase E from the existing job stubs.
@@ -71,6 +76,7 @@ Phase E (unblocked, needs no credentials): intro-offer conversion tracking → r
 3. Provide: Supabase project, Vercel access, Arketa API key + partner ID (read-only use only), Apple/Google Wallet credentials, Resend and Twilio accounts.
 4. Decide, and enable only deliberately: `MESSAGING_ENABLED` and the per-organization **promotional sending** switch (default off). No real message has been or will be sent before an administrator enables them.
 5. Approve production activation using `docs/ACTIVATION.md`.
+6. **Provide the OCP logo file** (SVG or transparent PNG, 400 px+ wide; plus Apple Wallet PNG artwork and a favicon if wanted).
 
 ## Behaviours worth knowing when continuing
 * "Run scheduler now" (Settings, and the demo tools page) **forces** a fresh run of every recurring job even within the same 15-minute bucket (`scheduleRecurringJobs(..., { force: true })`); the periodic tick stays once-per-bucket and idempotent.

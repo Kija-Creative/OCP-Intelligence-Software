@@ -137,7 +137,7 @@ export const DEFAULT_BRANDING: OrgBranding = {
   primaryColor: "#1b3a2f",
   accentColor: "#e8b04a",
   inkColor: "#0f1713",
-  logoUrl: null,
+  logoUrl: process.env.NEXT_PUBLIC_DEFAULT_LOGO || null, // set at build time from public/brand/ocp-logo.* (see next.config.ts)
   supportEmail: "hello@example.test",
   scheduleUrl: null,
   membershipUrl: null,

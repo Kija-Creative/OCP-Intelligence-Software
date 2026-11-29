@@ -139,6 +139,7 @@ export function BrandingForm({ defaults }: { defaults: FieldValues }) {
         { name: "name", label: "Display name", kind: "text", hint: "Shown in the dashboard and in message footers." },
         { name: "shortName", label: "Short name", kind: "text", hint: "Up to 12 characters, for tight spaces." },
         { name: "supportEmail", label: "Support email", kind: "email", hint: "Where members reply with questions." },
+        { name: "logoUrl", label: "Logo", kind: "text", hint: "A file in the app's public/brand folder (for example /brand/ocp-logo.svg) or a full https:// address. Leave empty to show the studio name instead." },
       ] },
       { title: "Links (https only)", description: "Never invent a link: leave a field empty if you do not have the real page. Messages only ever link to a verified https address whose host is on the allowed list under Messaging.", fields: [
         { name: "scheduleUrl", label: "Schedule page", kind: "text", hint: "Used when a class has no booking link of its own." },

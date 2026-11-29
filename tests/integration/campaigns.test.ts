@@ -238,7 +238,7 @@ describe("delivery safety", () => {
     expect(res.completedCampaigns).toBe(1);
     const msg = providers.email.sent;
     expect(msg).toHaveLength(1);
-    expect(msg[0].body).toMatch(/https:\/\/www\.oakcliffpilates\.com\/schedule\?utm_source=ocp-intelligence/);
+    expect(msg[0].body).toMatch(/https:\/\/www\.oakcliffpilates\.com\/schedule\?utm_source=ocp\b/);
     expect(msg[0].body).toMatch(/utm_campaign=/);
     expect(msg[0].body).toMatch(/Unsubscribe: http/);
     expect(msg[0].body).toMatch(/Oak Cliff Pilates/);

@@ -20,3 +20,17 @@ export async function expectNoHorizontalOverflow(page: Page, label: string): Pro
   const overflow = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
   expect(overflow.sw, `${label}: page is wider than the viewport (${overflow.sw} > ${overflow.cw})`).toBeLessThanOrEqual(overflow.cw + 1);
 }
+
+/**
+ * The internal product name must never reach a client (studio staff or members): page title, visible text,
+ * accessible names and image alternatives are all checked.
+ */
+export async function expectNoProductName(page: Page, label: string): Promise<void> {
+  const seen = await page.evaluate(() => [
+    document.title,
+    document.body.innerText,
+    ...[...document.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label") ?? ""),
+    ...[...document.querySelectorAll("img[alt]")].map((e) => e.getAttribute("alt") ?? ""),
+  ].join("\n"));
+  expect(seen, `${label}: shows the internal product name`).not.toMatch(/intelligence/i);
+}

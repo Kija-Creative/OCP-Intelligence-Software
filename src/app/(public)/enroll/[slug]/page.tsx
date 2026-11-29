@@ -11,6 +11,7 @@ import { brandVars } from "@/components/member/branding";
 import { RewardIcon } from "@/components/loyalty/icons";
 import { loadEnrollPage, safeHttpsUrl, type EnrollPageData } from "@/modules/loyalty/portal";
 import { plural } from "@/components/member/format";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { requestSecureLink } from "./actions";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -56,7 +57,7 @@ async function EnrollContent({ params }: Props) {
       <header className="bg-brand text-white">
         <div className="mx-auto max-w-xl px-4 py-7">
           <p className="flex flex-wrap items-center gap-2 text-base font-bold uppercase tracking-[0.18em] text-white/85">
-            {org.branding.shortName} · Loyalty {org.isDemo && <ModeBadge mode="demo" />}
+            <BrandMark branding={org.branding} onDark className="h-9" /> <span>Loyalty</span> {org.isDemo && <ModeBadge mode="demo" />}
           </p>
           <h1 className="mt-2 text-4xl font-extrabold uppercase leading-none tracking-tight sm:text-5xl">
             {program ? `Join ${program.name}` : org.name}

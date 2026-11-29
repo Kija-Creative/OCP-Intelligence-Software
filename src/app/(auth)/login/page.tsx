@@ -8,6 +8,8 @@ import { getStaffSession } from "@/lib/auth/session";
 import { demoSignIn } from "@/lib/auth/actions";
 import { ROLE_LABELS, type Role } from "@/lib/auth/permissions";
 import { Badge, Notice } from "@/components/shared/ui";
+import { BrandMark } from "@/components/shared/brand-mark";
+import { DEFAULT_BRANDING } from "@/config/defaults";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { SupabaseLoginForm } from "./supabase-form";
 
@@ -17,9 +19,9 @@ export default function LoginPage() {
   return (
     <main id="main" className="mx-auto grid min-h-dvh max-w-5xl items-center gap-10 px-6 py-12 md:grid-cols-2">
       <div>
-        <p className="text-sm font-bold uppercase tracking-[0.2em] text-muted">Kija Creative</p>
-        <h1 className="mt-2 text-5xl font-extrabold uppercase leading-none tracking-tight text-brand sm:text-6xl">OCP<br />Intelligence</h1>
-        <p className="mt-4 max-w-md text-lg text-muted">Sign in to manage loyalty, retention and class occupancy.</p>
+        <BrandMark branding={DEFAULT_BRANDING} className="h-16" />
+        <h1 className="mt-4 text-5xl font-extrabold uppercase leading-none tracking-tight text-brand sm:text-6xl">Staff<br />sign in</h1>
+        <p className="mt-4 max-w-md text-lg text-muted">Manage loyalty, member retention and class occupancy for {DEFAULT_BRANDING.name}.</p>
       </div>
       <Suspense fallback={<p className="text-muted" role="status">Preparing sign-in…</p>}>
         <LoginPanel />

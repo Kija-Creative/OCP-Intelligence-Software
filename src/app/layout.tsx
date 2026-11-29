@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
+import { DEFAULT_BRANDING } from "@/config/defaults";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "OCP Intelligence", template: "%s · OCP Intelligence" },
-  description: "Loyalty, retention and occupancy intelligence for boutique fitness studios.",
+  // Client-facing titles use the studio's own name; the internal product name is not shown to clients.
+  title: { default: DEFAULT_BRANDING.name, template: `%s · ${DEFAULT_BRANDING.name}` },
+  description: `${DEFAULT_BRANDING.name}: your loyalty card, rewards and class updates.`,
   // Private product: dashboards are not indexed. Public enrollment pages opt back in explicitly.
   robots: { index: false, follow: false },
 };

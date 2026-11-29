@@ -121,7 +121,7 @@ export async function seedDemoData(db: Database, opts: SeedOptions): Promise<See
     await tx.query(
       `insert into organization_settings (organization_id, timezone, branding, retention_config, occupancy_config, messaging_config, cost_config)
        values ($1,$2,$3::jsonb,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb)`,
-      [orgId, tz, JSON.stringify({ ...DEFAULT_BRANDING, name: "Oak Cliff Pilates", // DEMO placeholder on the brand's own domain: replace with the verified Arketa schedule URL in Settings
+      [orgId, tz, JSON.stringify({ ...DEFAULT_BRANDING, name: "Oak Cliff Pilates", logoUrl: undefined, // (undefined = follow the default logo) DEMO placeholder on the brand's own domain: replace with the verified Arketa schedule URL in Settings
           scheduleUrl: "https://www.oakcliffpilates.com/", membershipUrl: "https://www.oakcliffpilates.com/" }), JSON.stringify(DEFAULT_RETENTION_CONFIG),
         JSON.stringify(DEFAULT_OCCUPANCY_CONFIG), JSON.stringify(DEFAULT_MESSAGING_CONFIG), JSON.stringify(DEFAULT_COST_CONFIG)]);
 

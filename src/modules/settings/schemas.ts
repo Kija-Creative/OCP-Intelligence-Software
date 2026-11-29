@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { safeLogoUrl } from "@/lib/security/urls";
 
 /**
  * Validation schemas for organization settings. Pure (no I/O, no server-only imports) so the very
@@ -20,6 +21,8 @@ const httpsUrl = z.string().trim().max(500, "Too long").refine((v) => {
 }, "Must be a full https:// address without a username or password");
 /** Empty string = not set. */
 const optionalHttpsUrl = z.union([z.literal(""), httpsUrl]);
+const logoRef = z.union([z.literal(""), z.string().trim().max(500).refine((v) => safeLogoUrl(v) !== null,
+  "Use /brand/your-logo.svg (a file in the app's public/brand folder) or a full https:// address ending in an image file type")]);
 const color = z.string().trim().regex(HEX, "Use a 6-digit hex colour such as #1b3a2f");
 const clock = z.string().trim().regex(CLOCK, "Use 24-hour HH:MM, for example 21:00");
 const nonNegInt = (max: number, what: string) => z.number({ error: `${what} must be a number` }).int(`${what} must be a whole number`).min(0, `${what} cannot be negative`).max(max, `${what} is unreasonably large`);
@@ -31,6 +34,7 @@ export const brandingSchema = z.object({
   name: z.string().trim().min(1, "Enter the business name").max(80),
   shortName: z.string().trim().min(1, "Enter a short name").max(12, "At most 12 characters"),
   supportEmail: z.string().trim().email("Enter a valid email address").max(200),
+  logoUrl: logoRef.optional(), // omitted = keep the stored logo (merge semantics: nothing you do not send is overwritten)
   scheduleUrl: optionalHttpsUrl,
   membershipUrl: optionalHttpsUrl,
   termsUrl: optionalHttpsUrl,

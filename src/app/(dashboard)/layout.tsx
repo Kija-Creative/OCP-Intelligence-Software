@@ -4,6 +4,7 @@ import { hasPermission, ROLE_LABELS, type Permission } from "@/lib/auth/permissi
 import { signOut } from "@/lib/auth/actions";
 import { NavLinks, type NavItem } from "@/components/dashboard/nav";
 import { Badge } from "@/components/shared/ui";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { SubmitButton } from "@/components/shared/submit-button";
 
 /**
@@ -46,13 +47,13 @@ async function Shell({ children }: { children: ReactNode }) {
       <aside className="no-print bg-brand text-white lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto">
         <details className="group lg:hidden">
           <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-4 font-extrabold uppercase tracking-wide">
-            <span>{org.branding.shortName} Intelligence</span><span aria-hidden className="text-2xl group-open:rotate-90">☰</span>
+            <span className="flex items-center gap-3"><BrandMark branding={org.branding} onDark className="h-8" /><span className="text-sm font-semibold normal-case tracking-normal text-white/70">Dashboard</span></span><span aria-hidden className="text-2xl group-open:rotate-90">☰</span>
           </summary>
           <div className="px-3 pb-4"><NavLinks items={items} /></div>
         </details>
         <div className="hidden p-4 lg:block">
-          <p className="px-3 pb-1 text-sm font-semibold uppercase tracking-[0.2em] text-white/60">{org.branding.shortName}</p>
-          <p className="px-3 pb-5 text-2xl font-extrabold uppercase leading-none tracking-tight">Intelligence</p>
+          <div className="px-3 pb-1 text-2xl leading-none"><BrandMark branding={org.branding} onDark className="h-12" /></div>
+          <p className="px-3 pb-5 pt-2 text-sm font-semibold uppercase tracking-[0.2em] text-white/60">Studio dashboard</p>
           <NavLinks items={items} />
         </div>
       </aside>

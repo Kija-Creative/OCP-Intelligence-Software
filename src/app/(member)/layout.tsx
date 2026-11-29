@@ -7,6 +7,7 @@ import { getMemberSession } from "@/lib/auth/session";
 import { DEFAULT_BRANDING } from "@/config/defaults";
 import { isDemoData } from "@/config/env";
 import { Badge } from "@/components/shared/ui";
+import { BrandMark } from "@/components/shared/brand-mark";
 import { MemberNav } from "@/components/member/bottom-nav";
 import { brandVars } from "@/components/member/branding";
 import { signOutMember } from "./member/actions";
@@ -33,8 +34,8 @@ async function Shell({ children }: { children: ReactNode }) {
     <div style={brandVars(branding)} className="min-h-dvh bg-paper pb-24">
       <header className="no-print sticky top-0 z-30 bg-brand text-white shadow-sm">
         <div className="mx-auto flex min-h-14 max-w-xl items-center justify-between gap-2 px-4">
-          <Link href={session ? "/member" : "/member/signed-out"} className="min-w-0 truncate text-xl font-extrabold uppercase tracking-tight">
-            {branding.shortName}<span className="text-accent"> Card</span>
+          <Link href={session ? "/member" : "/member/signed-out"} className="flex min-w-0 items-center gap-2 truncate text-xl font-extrabold uppercase tracking-tight">
+            <BrandMark branding={branding} onDark className="h-8" /><span className="text-accent">Card</span>
           </Link>
           <div className="flex shrink-0 items-center gap-2">
             {demo && <Badge tone="warn" title="All members, classes and figures in this portal are synthetic">DEMO DATA</Badge>}

@@ -14,7 +14,7 @@ Multi-tenant fitness **loyalty, retention, occupancy-optimisation and revenue-in
 ## Quick start (demonstration mode: no accounts needed)
 ```bash
 npm install
-npm run dev            # http://localhost:3000, first request seeds ~28 s of synthetic data
+npm run dev            # http://localhost:3000, first request seeds ~30-35 s of synthetic data
 ```
 Open `/login` and pick a demo account (Owner, Administrator, Manager, Front desk, Analyst). The member portal is reached from the **Demo tools** page (public enrollment) or the *Demo members* list on `/member/signed-out`. Demo auth and data exist only outside production or with `DEMO_MODE=true`; a production build with no auth provider shows "Sign-in is not configured".
 
@@ -23,7 +23,7 @@ Open `/login` and pick a demo account (Owner, Administrator, Manager, Front desk
 |---|---|
 | `npm run lint` / `typecheck` / `test` / `build` | quality gates (all must pass) |
 | `npm run test:pg` | the integration suite on a real Postgres (`TEST_DATABASE_URL`): true concurrent connections |
-| `npm run test:e2e` | Playwright (desktop + mobile) against the production build in demo mode |
+| `npm run test:e2e` | Playwright (desktop + mobile: workflow, responsive layout, axe accessibility) against the production build in demo mode (`npm run build` first; `PW_CHROMIUM_PATH` selects an installed Chromium). See `TESTING.md` |
 | `npm run db:migrate` · `db:seed` · `db:reset` | migrations; synthetic seed (development only); rebuild local demo DB |
 | `npm run org:create` | bootstrap a real tenant (production first-run / new customer) |
 | `npm run job:run` | worker entry for the durable job queue |

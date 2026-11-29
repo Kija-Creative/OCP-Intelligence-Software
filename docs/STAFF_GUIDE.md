@@ -15,7 +15,8 @@
 ## Owners and administrators
 * **Campaigns**: *Build recipients* shows who will be messaged, who is excluded and why, the holdout group, and **estimated** costs. *Approve* → *Queue & start*. Sends currently go to **mock** providers until live messaging is activated (see `docs/ACTIVATION.md`). Cancelling stops new messages; stamps already promised are still honoured.
 * **Settings**: thresholds, quiet hours, frequency caps, costs, monthly budget (and approved exceptions), promotional-sending switch (owner only).
-* **Automations**: job health, dead-letter retry, run now. A job marked **SKIPPED** did not run for the stated reason.
+* **Automations**: job health, dead-letter retry, run now. A job marked **SKIPPED** did not run for the stated reason. *Run now* forces a fresh run of every recurring job even if one already ran in the current 15-minute window.
+* **Demo tools** (demonstration organizations only, administrators): simulate a member enrolling, attending, booking or a class being held, so the whole workflow can be shown without a studio-system connection. Everything it creates is marked `demo` and the page refuses to work on a real organization.
 * **Reports**: CSV exports (audited) and printable weekly/monthly views.
 
 ## What the numbers mean

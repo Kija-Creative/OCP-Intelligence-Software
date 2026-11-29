@@ -1,47 +1,82 @@
 # IMPLEMENTATION_STATUS
 
-_Last updated: see git log. Keep this file current after every phase._
+_Update this file after every completed phase. It is the first thing to read when continuing earlier work._
 
-## Last verified completed phase
-**Phase A (Foundation) — partially verified.** See checklist below.
+## Honest summary
+OCP Intelligence is a **complete, tested demonstration build** of Phases A–D plus most of Phase F. It runs end to end on an embedded Postgres (PGlite) with synthetic data and **mock providers**. It has **not** been connected to any live service and **has not been deployed**:
 
-## Next actionable task
-Retention engine (`src/modules/retention`) → occupancy analytics → campaigns/notifications/jobs → auth + dashboard/member UI.
+* No Arketa account or API key: the adapter is implemented and tested against fixtures, but **every Arketa field mapping is UNVERIFIED** (arketa.com was blocked from the build environment, so the OpenAPI spec and docs were never read). Nothing has been guessed; the adapter refuses to run an unverified mapping.
+* No Supabase project, Vercel project, Resend, Twilio, Apple Wallet or Google Wallet credentials. Those code paths are tested with doubles and locally generated certificates/keys only.
+* The GitHub repository `Kija-Creative/ocp-intelligence` does not exist and could not be created from here. Git history is local only; nothing was pushed.
+
+## Last verified state
+| Gate | Result |
+|---|---|
+| `npm run lint` | clean |
+| `npm run typecheck` | clean |
+| `npm run test` (PGlite) | **30 files, 712 tests pass** |
+| Same suite on **real Postgres 16** (`TEST_DATABASE_URL`) | **712 / 712 pass** (re-run on the final tree against a local throwaway Postgres 16) |
+| `npm run build` | exit 0, 45 routes |
+| `npm audit` | 0 vulnerabilities |
+| Playwright `workflow.spec` (15-step journey) | pass, desktop |
+| Playwright `layout.spec` | 10 / 10 pass (20 staff routes + member + public, desktop and Pixel 7, no horizontal overflow) |
+| Playwright `a11y.spec` (axe-core WCAG 2.1 A/AA) | 4 / 4 pass (every staff route, member portal, public pages; desktop and mobile) after fixing one finding |
+
+Detailed commands and coverage map: `TESTING.md`.
 
 ## Phase checklist
-| Phase | Item | State |
+| Phase | Scope | State |
 |---|---|---|
-| A | Project scaffold, deps audited (joi override, 0 vulns) | ✅ done |
-| A | Migrations 0001–0008 (tenancy, studio data, loyalty, comms, intelligence, integrations, indexes, evaluations) | ✅ done, applied on PGlite + Postgres 16 |
-| A | RLS on every tenant table (test-enforced) | ✅ done |
-| A | DB layer (pg + PGlite), actor contexts | ✅ done |
-| A | Synthetic seed (3 studios, 249 classes/wk, 520 members, runs real loyalty engine) | ✅ done (~28 s on PGlite) |
-| A | Authentication + sessions (demo + Supabase) | ⬜ todo |
-| A | Cross-tenant security tests | ⬜ todo |
-| A | Documentation set (ARCHITECTURE, DATABASE, INTEGRATIONS, …) | ⬜ todo |
-| B | Loyalty engine, reward issuance, redemption | ✅ done + tested (62 tests, both engines) |
-| B | Retention scoring | ⬜ todo |
-| B | Occupancy analytics | ⬜ todo |
-| B | Management dashboard, member portal | ⬜ todo |
-| C–G | Campaigns, jobs, integrations, expansion, validation, deployment | ⬜ todo |
+| **A Foundation** | scaffold, migrations 0001–0010, RLS on every tenant table (test-enforced), DB layer (pg + PGlite), auth + sessions (demo and Supabase paths), permissions, audit log, logging with redaction, env validation, seed, cross-tenant security tests, documentation set | ✅ done |
+| **B Functional demo** | management dashboard (overview, studios, classes, members, retention, loyalty, rewards desk, revenue, reports + CSV exports, settings), member portal (card, rewards, redeem with QR token, history, preferences, wallet preview), public enrollment, loyalty engine, redemption, occupancy analytics, explainable retention score | ✅ done |
+| **C Automation** | campaigns (create, preview eligibility, approve, send via mock), quiet-class detection and auto-drafts (manual approval), win-back, consent/suppression/frequency/quiet-hours enforced at send time, holdouts, attribution + lift with CI and reliability labels, durable job queue + `/api/cron/tick`, templates, automations page, operator job dashboard | ✅ done |
+| **D Integrations** | Arketa read-only provider (mapping unverified), sync engine (checkpointed, resumable, dead-letter), CSV import, Resend + Twilio adapters (signature verification, mock-by-default gating), Apple PassKit (signed pass, web service, APNs) and Google Wallet (JWT) | ✅ built and tested with doubles; ❌ **no live verification** |
+| **E Expansion** | intro-offer conversion, referral engine, last-minute vacancy alerts, detailed financial analysis, richer multi-tenant branding | ❌ **not built.** `evaluate_intro_offers` and `evaluate_referrals` jobs exist as stubs that report `skipped` (shown as "skipped", never as success); the referrals page is a labelled stub. Basic revenue/cost reporting and per-org branding (name, colours, support contact) exist. |
+| **F Validation** | full test gates, real-Postgres run, e2e, responsive layout, axe accessibility | ✅ done (see gaps below) |
+| **G Deployment readiness** | `vercel.json` (cron every 5 min), `.github/workflows/ci.yml`, `.env.example`, `DEPLOYMENT.md`, `docs/ACTIVATION.md`, org bootstrap script (`npm run org:create`) | ✅ prepared; ❌ **nothing deployed, no deployment claimed** |
 
-## Test results
-- `npm run test` (PGlite): 62 passing (unit 24, integration 38).
-- Real Postgres 16 (`TEST_DATABASE_URL`), integration suite: 38 passing ×3 runs.
-- Lint / typecheck / build: **not yet run** on the full tree.
+## Next actionable task
+Phase E (unblocked, needs no credentials): intro-offer conversion tracking → referral engine → vacancy alerts → financial analysis. Start with migrations (referral / intro-offer / vacancy tables are not in the schema yet), then module services, jobs, UI, tests. Do not claim Phase E from the existing job stubs.
 
-## Known issues
-- None open.
+## Known issues and gaps
+* **Arketa mappings unverified.** Do not enable `LIVE_ARKETA_ENABLED` until each mapping in `src/modules/arketa/mapping.ts` is checked against the real spec and a read-only `probe()` (returns key names only) has been run against a real account.
+* `member_eligibility` on promotions supports only `campaign_recipients`.
+* The sync's `coalesce` can overwrite a member's chosen preferred studio with the studio-system value.
+* Studio managers can see all members organisation-wide (not only their studios).
+* Rate limiting is per instance (in-memory); use Vercel WAF or a shared store before launch.
+* No strict CSP (baseline security headers only); MFA is a Supabase Auth setting that is not configured.
+* Live Resend/Twilio use environment credentials only (single tenant).
+* Bonus-stamp campaigns can target members who are not enrolled in loyalty (they simply earn nothing until they enroll).
+* Opt-out handling is duplicated between `notifications/consent.ts` and `notifications/inbound.ts`.
+* The retention formula text on the retention page is hand-mirrored from `retention/scoring.ts`; change both together.
+* The first request after a cold start seeds the demo dataset (~30–35 s). Demo only.
+* The retention score is an explainable heuristic checked against synthetic cases, **not a validated churn predictor**. Campaign lift is observational unless a randomised holdout is significant; the UI says so.
+* Exports are audited and capped at 50,000 rows. The front-desk redemption studio must be one of the staff member's own studios.
+* Automated accessibility checks cover only what axe can detect; no manual keyboard or screen-reader pass, no load/performance test and no penetration test has been done.
 
-## Blocked integrations / environment limits
-- **arketa.com is blocked by this sandbox's network policy** (proxy 403 / DNS). The Arketa OpenAPI spec, developer docs and `help.arketa.com` MCP could not be read. The Arketa adapter must therefore only implement what the product spec states (base URL, bearer auth, `classes?limit=`) and mark everything else *unverified* until the spec is retrievable. Owner action: allow `www.arketa.com` and `help.arketa.com` in the environment's network settings.
-- GitHub org `Kija-Creative`: no `ocp-intelligence` repo exists and this session cannot create one → local git repo only.
-- No Supabase project, Vercel access, Apple/Google Wallet credentials, Resend or Twilio accounts.
+## Blocked integrations and environment limits
+| Item | Blocker |
+|---|---|
+| Arketa OpenAPI/docs/MCP | `arketa.com` and `help.arketa.com` not reachable from the build environment |
+| Reference repositories | not inspected (not reachable) |
+| GitHub repo `Kija-Creative/ocp-intelligence` | does not exist; this environment cannot create it |
+| Supabase, Vercel | no project or access |
+| Apple / Google Wallet | no certificates or issuer account (passes are never presented as functional without them) |
+| Resend, Twilio | no accounts (Twilio also needs A2P 10DLC registration before US SMS) |
+| Studio website (oakcliffpilates.com) | not reachable from the build environment; branding uses configurable defaults. The existing OCP website repository was not touched. |
 
 ## Required owner actions
-1. Allow `arketa.com` / `help.arketa.com` for the build environment (or supply the OpenAPI JSON).
-2. Create private repo `Kija-Creative/ocp-intelligence` and add the remote (see DEPLOYMENT.md once written).
-3. Later: Arketa API key + partner ID, Supabase project, Apple/Google Wallet credentials, Resend/Twilio accounts.
+1. Allow `arketa.com` and `help.arketa.com` for the build environment, or supply the OpenAPI JSON, so mappings can be verified.
+2. Create the private repository `Kija-Creative/ocp-intelligence` and add the remote (`DEPLOYMENT.md`), then push.
+3. Provide: Supabase project, Vercel access, Arketa API key + partner ID (read-only use only), Apple/Google Wallet credentials, Resend and Twilio accounts.
+4. Decide, and enable only deliberately: `MESSAGING_ENABLED` and the per-organization **promotional sending** switch (default off). No real message has been or will be sent before an administrator enables them.
+5. Approve production activation using `docs/ACTIVATION.md`.
+
+## Behaviours worth knowing when continuing
+* "Run scheduler now" (Settings, and the demo tools page) **forces** a fresh run of every recurring job even within the same 15-minute bucket (`scheduleRecurringJobs(..., { force: true })`); the periodic tick stays once-per-bucket and idempotent.
+* Quiet-class bonus stamps apply only to members who received that campaign (`member_eligibility = {"campaign_recipients": true}` on the campaign's promotion), enforced when a reservation is enrolled in promotions.
+* `current_memberships` is granted `select` to `authenticated` (migration `0009`); membership snapshot priority is active > frozen > other.
+* Dashboard "Demo tools" page (demo organizations only, `settings.manage`): simulate enrolment candidates, attendance, bookings, classes held, and scheduler runs. Every record it writes has `source = 'demo'`; it refuses to run on a non-demo organization.
 
 ## Last successful build
-Not yet run.
+`npm run build` exit 0 on the current tree (45 routes), after the final accessibility fix (`ScrollRegion`).

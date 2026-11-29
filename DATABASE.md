@@ -11,7 +11,8 @@ Roles: owner, org_admin, studio_manager (assigned studios), front_desk, analyst,
 
 ## Tables
 Organization/permissions: `organizations, organization_settings, locations, staff_users, organization_memberships, staff_roles, audit_logs (append-only)`.
-Studio data: `members, instructors, class_types, rooms, classes, reservations, attendance_events, membership_snapshots, purchase_records` (+ view `current_memberships`: active > frozen > other, newest first).
+Studio data: `members, instructors, class_types, rooms, classes, reservations, attendance_events, membership_snapshots, purchase_records` (+ view `current_memberships`: active > frozen > other, newest first; `select` is granted to `authenticated` in migration `0009`, and RLS on the underlying `membership_snapshots` still applies).
+Promotions carry `member_eligibility jsonb`; the only rule implemented is `{"campaign_recipients": true}` (see `BUSINESS_RULES.md`).
 Loyalty: `loyalty_programs, loyalty_accounts, reward_rules, loyalty_ledger (append-only), issued_rewards, reward_redemptions, staff_adjustments, fulfillment_tasks, promotions, promotion_enrollments, loyalty_event_evaluations`.
 Communications: `campaigns, campaign_rules, campaign_recipients, notifications, notification_templates, communication_preferences, suppression_lists, campaign_budgets`.
 Intelligence: `member_attendance_profiles, member_risk_snapshots, class_occupancy_snapshots, campaign_attribution, experiment_assignments, revenue_events`.

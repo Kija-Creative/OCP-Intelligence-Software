@@ -20,7 +20,9 @@
 | CSRF | Next.js server actions enforce same-origin; cookies SameSite=Lax; state changes never on GET | framework + design |
 | Fail-closed demo | Demo sign-in/data exist only outside production or with explicit `DEMO_MODE=true`; production with no auth provider shows "Sign-in is not configured" | verified by running the production build with and without flags |
 | Headers | `nosniff`, frame deny, referrer policy, permissions policy, COOP; private areas `noindex` + `Cache-Control: private, no-store` | `next.config.ts`, `proxy.ts` |
-| Exports | `reports.export` permission, formula-injection-safe CSV, minimal personal data, audit record per export | exports tests |
+| Exports | `reports.export` permission, formula-injection-safe CSV, minimal personal data, **capped at 50,000 rows**, audit record per export | exports tests |
+| Front-desk redemption | A redemption is recorded against a studio, which must be one of the staff member's own assigned studios (a desk cannot redeem "as" another studio) | rewards/portal tests |
+| Keyboard access | Horizontally scrolling tables become keyboard-focusable only while they overflow (`ScrollRegion`); axe-core WCAG 2.1 A/AA clean on every route | `tests/e2e/a11y.spec.ts` |
 | Audit | append-only `audit_logs` (identifiers/counts only) | security suite |
 | Dependencies | `npm audit` = 0 vulnerabilities (`joi` pinned via `overrides`); CI fails on high severity | CI |
 
@@ -30,7 +32,9 @@
 * **MFA** for staff is a Supabase Auth setting: enable it for owners/admins before go-live.
 * **Per-organization encrypted provider credentials** are supported for Arketa only; Resend/Twilio use environment credentials (single tenant). Multi-tenant live messaging needs per-org config.
 * **Secure-link model:** member links are reusable bearer secrets for 7 days and exchange to a 30-day session. Single-use links are a possible hardening step.
-* Penetration test and a third-party review have not been performed.
+* **Studio managers can see all members organisation-wide**, not only members of their assigned studios (their *operational* data is studio-scoped). Tighten before onboarding a multi-owner franchise.
+* Live paths (Supabase Auth JWT verification, Resend/Twilio webhooks, Apple/Google Wallet) have been exercised only against doubles and locally generated keys, never the real services.
+* Penetration test and a third-party review have not been performed. Automated accessibility checks do not replace a manual screen-reader pass.
 
 ## Personal data
 Data minimisation: message bodies are never stored (template id + version + rule version only); webhook/log payloads exclude contact details; suppression uses hashes. Export and erasure: `src/modules/organizations/privacy.ts`. Retention periods are an owner decision: document them in the studio's privacy policy.

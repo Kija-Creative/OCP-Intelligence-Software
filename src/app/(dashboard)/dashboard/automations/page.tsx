@@ -9,6 +9,7 @@ import { safeLoad } from "@/components/campaigns/safe-load";
 import { loadFailedEvents, loadJobDashboard, recurringSchedule, type JobDisplayStatus, type JobView } from "@/modules/settings/automation";
 import { loadSettings } from "@/modules/settings/service";
 import { retryJobAction, runSchedulerAction } from "./actions";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Automations" };
 
@@ -78,7 +79,7 @@ export default async function AutomationsPage() {
           ) : dash && (
             <>
               <Card title="Recurring jobs: latest run of each" padded={false}>
-                <div className={tableClass.wrap + " border-0"}>
+                <ScrollRegion className={tableClass.wrap + " border-0"}>
                   <table className={tableClass.table}>
                     <caption className="sr-only">Configured cadence and the latest run of each recurring job</caption>
                     <thead><tr>{["Job", "Cadence", "Latest run", "Attempts", "Duration", "Finished", "Detail"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -99,7 +100,7 @@ export default async function AutomationsPage() {
                       })}
                     </tbody>
                   </table>
-                </div>
+                </ScrollRegion>
                 {unscheduled.length > 0 && <p className="border-t border-line px-5 py-3 text-sm text-muted">Not on the recurring schedule in this build: {unscheduled.map((u) => JOB_LABELS[u]).join(", ")}.</p>}
               </Card>
 
@@ -107,7 +108,7 @@ export default async function AutomationsPage() {
                 {dash.dead.length === 0 ? (
                   <EmptyState title="No dead or failed jobs">A job moves here after it has used all of its attempts.</EmptyState>
                 ) : (
-                  <div className={tableClass.wrap}>
+                  <ScrollRegion className={tableClass.wrap}>
                     <table className={tableClass.table}>
                       <caption className="sr-only">Jobs that exhausted their attempts</caption>
                       <thead><tr>{["Job", "Status", "Attempts", "Last error", "Correlation", "When", ""].map((h, i) => <th key={`${h}${i}`} scope="col" className={tableClass.th}>{h || <span className="sr-only">Action</span>}</th>)}</tr></thead>
@@ -125,7 +126,7 @@ export default async function AutomationsPage() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </ScrollRegion>
                 )}
               </Card>
 
@@ -133,7 +134,7 @@ export default async function AutomationsPage() {
                 {dash.recent.length === 0 ? (
                   <div className="p-5"><EmptyState title="No jobs have run yet">{canRun ? "Use “Run scheduler now” to queue and run the first set." : "An owner or administrator can run the scheduler."}</EmptyState></div>
                 ) : (
-                  <div className={tableClass.wrap + " border-0"}>
+                  <ScrollRegion className={tableClass.wrap + " border-0"}>
                     <table className={tableClass.table}>
                       <caption className="sr-only">The most recent jobs with status, attempts, duration and last error</caption>
                       <thead><tr>{["Job", "Status", "Attempts", "Duration", "Created", "Last error / detail", "Correlation"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -151,7 +152,7 @@ export default async function AutomationsPage() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </ScrollRegion>
                 )}
               </Card>
 
@@ -160,7 +161,7 @@ export default async function AutomationsPage() {
                   {failed.length === 0 ? (
                     <div className="p-5"><EmptyState title="No failed events">Failures that exhaust their retries are recorded here for review. Event payloads are not shown because they can contain personal data.</EmptyState></div>
                   ) : (
-                    <div className={tableClass.wrap + " border-0"}>
+                    <ScrollRegion className={tableClass.wrap + " border-0"}>
                       <table className={tableClass.table}>
                         <caption className="sr-only">Failed events recorded by the scheduler and webhooks</caption>
                         <thead><tr>{["Source", "Event", "Status", "Attempts", "Error", "Correlation", "Recorded"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -178,7 +179,7 @@ export default async function AutomationsPage() {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </ScrollRegion>
                   )}
                 </Card>
               ) : (

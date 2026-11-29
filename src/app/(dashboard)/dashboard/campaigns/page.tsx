@@ -10,6 +10,7 @@ import { CAMPAIGN_STATUSES, OBJECTIVE_LABELS, STATUS_LABELS, STATUS_TONES } from
 import { budgetStatus, type CampaignStatus } from "@/modules/campaigns/service";
 import { loadSendTarget } from "@/modules/campaigns/send-target";
 import { loadBudgetRow } from "@/modules/settings/service";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Campaigns" };
 
@@ -48,7 +49,10 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
       <PageHeader
         title="Campaigns"
         subtitle="Every campaign is a draft until an owner or administrator approves it. Messages are re-checked against consent, the do-not-contact list, frequency limits and class capacity immediately before each send."
-        actions={canManage ? <ButtonLink href="/dashboard/campaigns/new">New campaign</ButtonLink> : undefined}
+        actions={<>
+          {hasPermission(ctx.session.role, "settings.manage") && <ButtonLink href="/dashboard/templates" variant="secondary">Message templates</ButtonLink>}
+          {canManage && <ButtonLink href="/dashboard/campaigns/new">New campaign</ButtonLink>}
+        </>}
       />
 
       <div className="space-y-6">
@@ -117,7 +121,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
             {status || objective ? "Try clearing the filters." : "Create a quiet-class or win-back campaign, or wait for the scheduler to draft one for an under-booked class."}
           </EmptyState>
         ) : (
-          <div className={tableClass.wrap}>
+          <ScrollRegion className={tableClass.wrap}>
             <table className={tableClass.table}>
               <caption className="sr-only">Campaigns with recipient and message counts</caption>
               <thead>
@@ -153,7 +157,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
         <p className="text-sm text-muted">Recipient counts come from the last time the recipient list was built; message counts are recorded outcomes. Estimated cost is delivery plus bonus-stamp reward cost and is never a forecast.</p>
       </div>

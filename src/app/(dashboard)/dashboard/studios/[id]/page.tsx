@@ -13,6 +13,7 @@ import { loadOccupancyConfig, type GroupRow } from "@/modules/occupancy/service"
 import { classBadges, classList, leadTimeBuckets, loadFilterOptions, studioAnalytics, studioCampaigns, weeklyTrend } from "@/modules/reporting/studio";
 import { UUID_RE } from "@/modules/reporting/members";
 import { addDays } from "@/lib/time";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Studio performance" };
 
@@ -112,7 +113,7 @@ export default async function StudioPage({ params, searchParams }: { params: Pro
             {quiet.length === 0 ? (
               <div className="p-5"><EmptyState title="No quiet classes ahead">Nothing in the next 7 days is below the low-occupancy threshold ({pct(d.cfg.lowOccupancyThreshold)}) with at least {d.cfg.minOpenSpots} spots open.</EmptyState></div>
             ) : (
-              <div className={tableClass.wrap + " border-0"}>
+              <ScrollRegion className={tableClass.wrap + " border-0"}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Upcoming classes below the low-occupancy threshold</caption>
                   <thead><tr>{["Class", "Starts", "Reserved", "Typical for this slot", canDraft ? "Action" : ""].filter(Boolean).map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -128,7 +129,7 @@ export default async function StudioPage({ params, searchParams }: { params: Pro
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
           </Card>
 

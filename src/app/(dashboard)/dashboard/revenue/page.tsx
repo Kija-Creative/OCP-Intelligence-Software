@@ -4,6 +4,7 @@ import { Badge, EmptyState, ErrorState, Notice, PageHeader, Stat, money, num, pc
 import { inOrder } from "@/modules/loyalty/admin";
 import { campaignReportRows, revenueSummary, type CampaignReportRow } from "@/modules/reporting/revenue";
 import type { Reliability } from "@/modules/attribution/stats";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Revenue" };
 
@@ -127,7 +128,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
           {campaigns.length === 0 ? (
             <EmptyState title="No campaigns in this range">Campaign results appear once a campaign has been sent.</EmptyState>
           ) : (
-            <div className={tableClass.wrap}>
+            <ScrollRegion className={tableClass.wrap}>
               <table className="w-full min-w-[1180px] text-left text-[15px]">
                 <caption className="sr-only">Per-campaign results separating direct, estimated and unattributed outcomes</caption>
                 <thead>
@@ -165,7 +166,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
                   })}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
           <p className="text-sm text-muted">Direct = booked the exact class promoted, after receiving the message. Estimated = other bookings and purchases by recipients inside the attribution window. Unattributed = the same events for members deliberately held out. Click data is not available, so even “direct” is a strong timing link, not proof.</p>
         </section>
@@ -175,7 +176,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
           {s.recorded.length === 0 ? (
             <EmptyState title="No campaign-linked revenue events">They appear when attribution has matched purchases to campaign recipients.</EmptyState>
           ) : (
-            <div className={tableClass.wrap}>
+            <ScrollRegion className={tableClass.wrap}>
               <table className={tableClass.table}>
                 <caption className="sr-only">Recorded revenue events by type and attribution</caption>
                 <thead><tr>{["Event", "Attribution", "Events", "Amount"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -190,7 +191,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
         </section>
       </div>

@@ -20,6 +20,7 @@ const NAV: (NavItem & { perm: Permission })[] = [
   { href: "/dashboard/rewards", label: "Rewards", perm: "rewards.redeem" },
   { href: "/dashboard/campaigns", label: "Campaigns", perm: "reports.view" },
   { href: "/dashboard/automations", label: "Automations", perm: "reports.view" },
+  { href: "/dashboard/templates", label: "Templates", perm: "settings.manage" },
   { href: "/dashboard/referrals", label: "Referrals", perm: "reports.view" },
   { href: "/dashboard/revenue", label: "Revenue", perm: "reports.view" },
   { href: "/dashboard/integrations", label: "Integrations", perm: "integrations.manage" },

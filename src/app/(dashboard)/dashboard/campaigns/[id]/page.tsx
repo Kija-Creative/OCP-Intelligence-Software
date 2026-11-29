@@ -20,6 +20,7 @@ import { loadSendTarget } from "@/modules/campaigns/send-target";
 import { campaignResults } from "@/modules/attribution/service";
 import { loadBudgetRow, loadSettings } from "@/modules/settings/service";
 import { loadFooterInputs } from "@/modules/settings/templates";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 import {
   approveCampaignAction, buildRecipientsAction, cancelCampaignAction, pauseCampaignAction, queueCampaignAction, resumeCampaignAction, runDeliveryAction, submitForApprovalAction,
 } from "../actions";
@@ -250,7 +251,7 @@ export default async function CampaignDetailPage({ params, searchParams }: { par
                 {filterCount.all === 0 ? "Use “Build recipients” to evaluate every member against the rules. Nothing is sent by doing so." : "Try another filter."}
               </EmptyState>
             ) : (
-              <div className={tableClass.wrap}>
+              <ScrollRegion className={tableClass.wrap}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Recipient preview with the reason and ranking signals for each member</caption>
                   <thead><tr>{["Member", "Outcome", "Why", "Ranking signals", "Channel", ...(c.objective === "win_back" ? ["Suggested class"] : [])].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -276,7 +277,7 @@ export default async function CampaignDetailPage({ params, searchParams }: { par
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
             {!showNames && <p className="mt-2 text-sm text-muted">Member names are hidden for your role.</p>}
           </Card>
@@ -285,7 +286,7 @@ export default async function CampaignDetailPage({ params, searchParams }: { par
             {messages.rows.length === 0 ? (
               <EmptyState title="No messages have been queued">Messages are created when the campaign is queued, one per eligible recipient.</EmptyState>
             ) : (
-              <div className={tableClass.wrap}>
+              <ScrollRegion className={tableClass.wrap}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Messages with delivery status and suppression reason</caption>
                   <thead><tr>{["Member", "Channel", "Status", "Reason", "Provider", "Scheduled", "Sent", "Cost"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -304,7 +305,7 @@ export default async function CampaignDetailPage({ params, searchParams }: { par
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
             {detail.suppressionReasons.length > 0 && <ul className="mt-3 flex flex-wrap gap-2 text-sm">{detail.suppressionReasons.map((r) => <li key={r.reason}><Badge tone="warn">{num(r.n)} suppressed · {explainSuppression(r.reason)}</Badge></li>)}</ul>}
           </Card>

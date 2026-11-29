@@ -6,6 +6,7 @@ import { loadOverview } from "@/modules/reporting/overview";
 import { FilterBar, parseFilters } from "@/components/dashboard/filter-bar";
 import { Badge, Card, EmptyState, Meter, Notice, PageHeader, Stat, money, num, pct, tableClass } from "@/components/shared/ui";
 import { formatLocal } from "@/lib/time";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Overview" };
 
@@ -99,7 +100,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
             {m.quietClasses.length === 0 ? (
               <div className="p-5"><EmptyState title="No quiet classes ahead">Nothing upcoming is below the low-occupancy threshold.</EmptyState></div>
             ) : (
-              <div className={tableClass.wrap + " border-0"}>
+              <ScrollRegion className={tableClass.wrap + " border-0"}>
                 <table className={tableClass.table}>
                   <thead><tr>{["Class", "Studio", "Starts", "Reserved", "Typical for this slot"].map((h) => <th key={h} className={tableClass.th}>{h}</th>)}</tr></thead>
                   <tbody>
@@ -114,7 +115,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
           </Card>
         </div>

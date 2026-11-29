@@ -3,6 +3,7 @@ import { createRng } from "@/lib/random";
 import { processPendingAttendance, redeemReward } from "@/modules/loyalty/service";
 import { evaluateMemberRisk } from "@/modules/retention/service";
 import { snapshotOccupancy } from "@/modules/occupancy/service";
+import { evaluateQuietClasses } from "@/modules/campaigns/service";
 import { seedDemoData, type SeedOptions, type SeedResult } from "./demo-data";
 
 export interface DemoSeedResult extends SeedResult {
@@ -46,6 +47,8 @@ export async function seedDemoDataset(db: Database, opts: SeedOptions): Promise<
   // Derived intelligence, produced by the real engines (never hand-written).
   await evaluateMemberRisk(db, { organizationId: orgId, now: opts.now });
   await snapshotOccupancy(db, { organizationId: orgId, now: opts.now });
+  // The scheduler's quiet-class job: drafts campaigns (pending approval, nothing sent) for under-booked classes ahead.
+  await evaluateQuietClasses(db, { organizationId: orgId, now: opts.now });
 
   return { ...seeded, loyalty: { stampsAwarded: awarded, rewardsIssued: issued, rewardsRedeemed: redeemed } };
 }

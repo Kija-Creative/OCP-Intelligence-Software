@@ -103,7 +103,9 @@ export async function listUpdatedSerials(db: Database, i: { deviceId: string; pa
   const since = i.since && /^\d{1,15}$/.test(i.since) ? new Date(Number(i.since)) : new Date(0);
   const { rows } = await db.query<{ serial_number: string; last_updated_at: Date }>(
     `select p.serial_number, p.last_updated_at from wallet_devices d join wallet_passes p on p.id = d.pass_id
-      where d.device_library_id = $1 and p.platform = 'apple' and p.status = 'active' and p.last_updated_at > $2 order by p.last_updated_at`, [i.deviceId, since.toISOString()]);
+      -- millisecond resolution on BOTH sides: the tag we hand to devices is epoch milliseconds, while Postgres stores microseconds.
+      -- Comparing raw values would report every pass as "changed" forever (found by running on real Postgres).
+      where d.device_library_id = $1 and p.platform = 'apple' and p.status = 'active' and date_trunc('milliseconds', p.last_updated_at) > $2 order by p.last_updated_at`, [i.deviceId, since.toISOString()]);
   if (rows.length === 0) return { status: 204 };
   return { status: 200, body: { serialNumbers: rows.map((r) => r.serial_number), lastUpdated: String(Math.max(...rows.map((r) => r.last_updated_at.getTime()))) } };
 }

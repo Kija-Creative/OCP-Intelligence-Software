@@ -101,7 +101,7 @@ export async function simulateClassHeld(db: Database, input: { organizationId: s
 /** Runs the recurring schedule for this organization right now (what the cron tick does). */
 export async function runSchedulerNow(db: Database, organizationId: string, now = new Date()) {
   await assertDemoOrg(db, organizationId);
-  const scheduled = await scheduleRecurringJobs(db, organizationId, now);
+  const scheduled = await scheduleRecurringJobs(db, organizationId, now, undefined, { force: true });
   const summary = await runDueJobs(db, JOB_HANDLERS, { organizationId, maxJobs: 60, budgetMs: 100_000, now: () => now });
   return { scheduled, ...summary };
 }

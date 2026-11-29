@@ -173,6 +173,10 @@ export async function enrollReservationInPromotions(
         and $3::timestamptz >= p.starts_at and $3::timestamptz < p.ends_at
         and c.starts_at >= p.starts_at and c.starts_at < p.ends_at
         and (p.min_action = 'any_booking' or r.booked_at >= p.starts_at)
+        -- member_eligibility: campaign promotions are offered only to the members the campaign actually messaged
+        and (not (p.member_eligibility ? 'campaign_recipients') or exists (
+              select 1 from campaign_recipients cr where cr.campaign_id = p.campaign_id and cr.member_id = r.member_id
+                 and cr.status in ('queued', 'sent', 'converted')))
         and (not (p.class_selector ? 'class_ids') or c.id::text in (select jsonb_array_elements_text(p.class_selector->'class_ids')))
         and (not (p.class_selector ? 'class_type_ids') or c.class_type_id::text in (select jsonb_array_elements_text(p.class_selector->'class_type_ids')))
         and (not (p.class_selector ? 'location_ids') or c.location_id::text in (select jsonb_array_elements_text(p.class_selector->'location_ids')))

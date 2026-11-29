@@ -3,6 +3,7 @@ import { Badge, Card, EmptyState, Notice, Stat, money, num, pct, tableClass } fr
 import { formatLocal } from "@/lib/time";
 import type { ManagementData } from "@/app/(dashboard)/dashboard/reports/management";
 import type { ReportPeriod } from "@/modules/reporting/exports";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 const RISK = [["at_risk", "At risk", "bad"], ["declining", "Declining", "warn"], ["inactive", "Inactive", "neutral"], ["healthy", "Healthy", "good"], ["insufficient_history", "Insufficient history", "neutral"]] as const;
 const LIFT_LABEL = { significant: "Distinguishable from holdout", not_significant: "No confirmed effect", insufficient_sample: "Insufficient sample", no_holdout: "No holdout: observational" } as const;
@@ -95,7 +96,7 @@ export function ManagementReport({ kind, period, data, orgName, tz, generatedAt,
         {campaigns.length === 0 ? (
           <EmptyState title="No campaigns in this period">Campaign results appear once a campaign has been sent.</EmptyState>
         ) : (
-          <div className={tableClass.wrap}>
+          <ScrollRegion className={tableClass.wrap}>
             <table className="w-full min-w-[720px] text-left text-[15px]">
               <caption className="sr-only">Campaign results with lift reliability</caption>
               <thead><tr>{["Campaign", "Sent", "Direct bookings", "Lift vs holdout", "Costs", "Cost per incremental booking"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -115,7 +116,7 @@ export function ManagementReport({ kind, period, data, orgName, tz, generatedAt,
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
         <Notice tone="info" title="Reading campaign figures">Bookings after a message are correlations. Only a lift measured against a randomised holdout estimates impact, and its reliability is shown. Revenue is never attributed to a campaign in this summary.</Notice>
       </Section>
@@ -124,7 +125,7 @@ export function ManagementReport({ kind, period, data, orgName, tz, generatedAt,
         {m.revenue.byKind.length === 0 ? (
           <EmptyState title="No purchases in this period">Paid sales appear once purchase records have synced.</EmptyState>
         ) : (
-          <div className={tableClass.wrap}>
+          <ScrollRegion className={tableClass.wrap}>
             <table className={tableClass.table}>
               <caption className="sr-only">Paid sales by kind, net of refunds</caption>
               <thead><tr>{["Kind", "Sales", "Net of refunds"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -135,7 +136,7 @@ export function ManagementReport({ kind, period, data, orgName, tz, generatedAt,
                 <tr><td className={`${tableClass.td} font-bold`}>Total</td><td className={`${tableClass.td} tabular-nums`}>{num(m.revenue.byKind.reduce((s, k) => s + k.count, 0))}</td><td className={`${tableClass.td} font-bold tabular-nums`}>{money(m.revenue.purchasesCents)}</td></tr>
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         )}
       </Section>
     </article>

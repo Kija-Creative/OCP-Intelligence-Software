@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
 import { getAuthMode, getEnv } from "@/config/env";
@@ -79,6 +80,7 @@ async function resolveStaffUserId(): Promise<string | null> {
  * re-read from the database on EVERY request, so removing someone takes effect immediately.
  */
 export const getStaffSession = cache(async (): Promise<StaffSession | null> => {
+  await connection(); // request-time only: ensureDemoReady() reads the clock to seed, which must never happen while prerendering
   await ensureDemoReady();
   const userId = await resolveStaffUserId();
   if (!userId) return null;
@@ -97,6 +99,7 @@ export const getStaffSession = cache(async (): Promise<StaffSession | null> => {
 });
 
 export const getMemberSession = cache(async (): Promise<MemberSession | null> => {
+  await connection();
   await ensureDemoReady();
   const jar = await cookies();
   const t = jar.get(MEMBER_COOKIE)?.value;

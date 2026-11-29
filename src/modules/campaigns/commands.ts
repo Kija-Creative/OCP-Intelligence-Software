@@ -231,8 +231,10 @@ async function ensurePromotion(db: Database, p: StaffPrincipal, c: CampaignRow, 
   const ends = await db.query<{ ends_at: Date }>("select ends_at from classes where id = $1 and organization_id = $2", [facts.classId, p.orgId]);
   const terms = `Earn ${multiplier}x loyalty stamps for attending ${facts.className} at ${facts.locationName} on ${when}. Book this class while the promotion is open and check in to receive the bonus. Subject to the loyalty program terms and its maximum stamp multiplier.`;
   const ins = await db.query<{ id: string }>(
-    `insert into promotions (organization_id, name, status, starts_at, ends_at, class_selector, min_action, multiplier, terms, campaign_id)
-     values ($1, $2, 'active', $3, $4, $5::jsonb, 'reservation_after_start', $6, $7, $8) returning id`,
+    // member_eligibility.campaign_recipients: only members this campaign actually invited can earn the bonus
+    // (enforced by enrollReservationInPromotions): the promise is made to the people who were told about it.
+    `insert into promotions (organization_id, name, status, starts_at, ends_at, class_selector, min_action, multiplier, terms, campaign_id, member_eligibility)
+     values ($1, $2, 'active', $3, $4, $5::jsonb, 'reservation_after_start', $6, $7, $8, '{"campaign_recipients": true}'::jsonb) returning id`,
     [p.orgId, `Campaign: ${c.name}`.slice(0, 200), now.toISOString(), (ends.rows[0]?.ends_at ?? facts.startsAt).toISOString(), JSON.stringify({ class_ids: [facts.classId] }), multiplier, terms, c.id]);
   await db.query("update campaigns set promotion_id = $2 where id = $1 and organization_id = $3", [c.id, ins.rows[0].id, p.orgId]);
   await audit(db, { organizationId: p.orgId, actor: actorOf(p), action: "campaign.promotion_created", entityType: "campaign", entityId: c.id, metadata: { promotion_id: ins.rows[0].id, multiplier } });

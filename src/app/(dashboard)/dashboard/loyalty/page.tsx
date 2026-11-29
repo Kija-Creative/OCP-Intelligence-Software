@@ -6,6 +6,7 @@ import { RangeForm } from "@/components/loyalty/staff/range-form";
 import { StampsChart } from "@/components/loyalty/staff/stamps-chart";
 import { REWARD_TYPE_LABELS, inOrder, listSelectorOptions, type PromotionPhase } from "@/modules/loyalty/admin";
 import { loyaltyOverview } from "@/modules/reporting/loyalty";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Loyalty" };
 
@@ -126,7 +127,7 @@ export default async function LoyaltyPage({ searchParams }: { searchParams: Prom
               {o.adjustments.length === 0 ? (
                 <div className="p-5"><EmptyState title="No adjustments">Manual stamp corrections made by staff appear here, with the reason.</EmptyState></div>
               ) : (
-                <div className={`${tableClass.wrap} border-0`}>
+                <ScrollRegion className={`${tableClass.wrap} border-0`}>
                   <table className={tableClass.table}>
                     <caption className="sr-only">Most recent manual stamp adjustments</caption>
                     <thead><tr>{["When", "Member", "Stamps", "By", "Reason"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -142,7 +143,7 @@ export default async function LoyaltyPage({ searchParams }: { searchParams: Prom
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </ScrollRegion>
               )}
             </Card>
           </div>
@@ -151,7 +152,7 @@ export default async function LoyaltyPage({ searchParams }: { searchParams: Prom
             {o.rules.length === 0 ? (
               <div className="p-5"><EmptyState title="No reward rules">Add a reward rule so members have something to earn.</EmptyState></div>
             ) : (
-              <div className={`${tableClass.wrap} border-0`}>
+              <ScrollRegion className={`${tableClass.wrap} border-0`}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Reward rules with fulfillment cost and retail value shown separately</caption>
                   <thead><tr>{["Reward", "At stamp", "Cost to studio", "Retail value", "Expires", "Stock", "Valid at", "Issued / redeemed", "State"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -171,7 +172,7 @@ export default async function LoyaltyPage({ searchParams }: { searchParams: Prom
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
             <p className="px-5 pb-4 pt-2 text-sm text-muted">Cost to studio is what it costs to fulfil the reward; retail value is the shelf price and is never counted as a cost or added to liability.</p>
           </Card>
@@ -180,7 +181,7 @@ export default async function LoyaltyPage({ searchParams }: { searchParams: Prom
             {o.promotions.length === 0 ? (
               <div className="p-5"><EmptyState title="No promotions yet">Double-stamp promotions are created in program settings and always carry published terms.</EmptyState></div>
             ) : (
-              <div className={`${tableClass.wrap} border-0`}>
+              <ScrollRegion className={`${tableClass.wrap} border-0`}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Double-stamp promotions with enrolments and bonus stamps issued</caption>
                   <thead><tr>{["Promotion", "State", "Window", "Multiplier", "Caps (member / total)", "Enrolled bookings", "Bonus stamps issued"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -201,7 +202,7 @@ export default async function LoyaltyPage({ searchParams }: { searchParams: Prom
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
           </Card>
 

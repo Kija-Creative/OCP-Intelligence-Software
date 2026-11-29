@@ -18,6 +18,7 @@ const done = (msg: string): never => {
   redirect(`/dashboard/demo?msg=${encodeURIComponent(msg)}`);
 };
 const uuid = z.string().uuid();
+const pair = z.string().regex(/^[0-9a-f-]{36}\|[0-9a-f-]{36}$/i).transform((v) => { const [memberId, classId] = v.split("|"); return { memberId: uuid.parse(memberId), classId: uuid.parse(classId) }; });
 
 export async function attendAction(formData: FormData) {
   const s = await guard();
@@ -32,7 +33,8 @@ export async function attendAction(formData: FormData) {
 export async function bookAction(formData: FormData) {
   const s = await guard();
   const db = await getDb();
-  await simulateBooking(db, { organizationId: s.orgId, memberId: uuid.parse(formData.get("memberId")), classId: uuid.parse(formData.get("classId")) });
+  const p = pair.parse(formData.get("pair"));
+  await simulateBooking(db, { organizationId: s.orgId, memberId: p.memberId, classId: p.classId });
   const r = await runSchedulerNow(db, s.orgId);
   done(`Simulated a booking and ran the scheduler (${r.succeeded} job(s) succeeded).`);
 }
@@ -40,7 +42,8 @@ export async function bookAction(formData: FormData) {
 export async function heldAction(formData: FormData) {
   const s = await guard();
   const db = await getDb();
-  await simulateClassHeld(db, { organizationId: s.orgId, memberId: uuid.parse(formData.get("memberId")), classId: uuid.parse(formData.get("classId")) });
+  const p = pair.parse(formData.get("pair"));
+  await simulateClassHeld(db, { organizationId: s.orgId, memberId: p.memberId, classId: p.classId });
   const r = await runSchedulerNow(db, s.orgId);
   done(`Simulated the class being held with a verified check-in and ran the scheduler (${r.succeeded} job(s) succeeded).`);
 }

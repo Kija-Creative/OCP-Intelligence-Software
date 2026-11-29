@@ -176,11 +176,15 @@ export const DEFAULT_SCHEDULE: Partial<Record<JobType, number>> = {
  */
 export async function scheduleRecurringJobs(
   db: Database, organizationId: string, now = new Date(), schedule: Partial<Record<JobType, number>> = DEFAULT_SCHEDULE,
+  opts: { force?: boolean } = {},
 ): Promise<number> {
   let created = 0;
   for (const [type, minutes] of Object.entries(schedule) as [JobType, number][]) {
     const bucket = Math.floor(now.getTime() / (minutes * 60_000));
-    const r = await enqueueJob(db, { organizationId, jobType: type, idempotencyKey: `${type}:${organizationId}:${bucket}`, runAt: now });
+    // A MANUAL "run now" must always run: it gets a unique key instead of the once-per-bucket key (handlers are idempotent,
+    // so an extra run is harmless). The periodic cron never forces, so it still creates each logical run exactly once.
+    const key = opts.force ? `${type}:${organizationId}:manual:${randomUUID()}` : `${type}:${organizationId}:${bucket}`;
+    const r = await enqueueJob(db, { organizationId, jobType: type, idempotencyKey: key, runAt: now });
     if (r.enqueued) created++;
   }
   return created;

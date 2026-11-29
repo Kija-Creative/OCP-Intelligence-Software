@@ -8,6 +8,7 @@ import { fmtDate, fmtDateTime, fmtHours, fmtPct } from "@/components/reports/for
 import { loadOccupancyConfig } from "@/modules/occupancy/service";
 import { classBadges, classInvestigation } from "@/modules/reporting/studio";
 import { MEMBERSHIP_LABELS, UUID_RE } from "@/modules/reporting/members";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Class" };
 
@@ -101,7 +102,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                 <Stat label="Typical reserved" value={fmtPct(h.reservedOccupancy)} hint={`Pooled over ${h.classes} class${h.classes === 1 ? "" : "es"} in ${h.weeks} weeks`} />
                 <Stat label="Typical attended" value={fmtPct(h.attendedOccupancy)} hint="Verified check-ins ÷ bookable spots" />
               </div>
-              <div className={tableClass.wrap}>
+              <ScrollRegion className={tableClass.wrap}>
                 <table className={tableClass.table + " min-w-[520px]"}>
                   <caption className="sr-only">Most recent classes at the same studio, weekday and hour</caption>
                   <thead><tr>{["Date", "Bookable", "Reserved", "Attended", "No-show"].map((x) => <th key={x} scope="col" className={tableClass.th}>{x}</th>)}</tr></thead>
@@ -117,7 +118,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             </div>
           )}
         </Card>
@@ -128,7 +129,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           ) : c.roster.length === 0 ? (
             <div className="p-5"><EmptyState title="No reservations for this class" /></div>
           ) : (
-            <div className={tableClass.wrap + " border-0"}>
+            <ScrollRegion className={tableClass.wrap + " border-0"}>
               <table className={tableClass.table + " min-w-[760px]"}>
                 <caption className="sr-only">Members booked into this class</caption>
                 <thead><tr>{["Member", "Booking", "Booked", "Payment", "Attendance"].map((x) => <th key={x} scope="col" className={tableClass.th}>{x}</th>)}</tr></thead>
@@ -149,7 +150,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
         </Card>
       </div>

@@ -15,10 +15,17 @@ export default defineConfig({
   workers: 1, // one shared demo database
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL: `http://localhost:${PORT}`, trace: "off", screenshot: "off" },
+  use: {
+    baseURL: `http://localhost:${PORT}`, trace: "off", screenshot: "off",
+    // Playwright actions have NO timeout by default: a missing element would hang until the whole test times out.
+    actionTimeout: 30_000, navigationTimeout: 60_000,
+    // Optional: use an already-installed Chromium (e.g. PW_CHROMIUM_PATH=/opt/pw-browsers/chromium-1243/chrome-linux64/chrome) when the
+    // browser build bundled with this Playwright version is not installed. CI runs `npx playwright install` and leaves this unset.
+    launchOptions: process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH, args: ["--no-sandbox"] } : {},
+  },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1360, height: 900 } } },
-    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /layout\.spec\.ts/ },
+    { name: "mobile", use: { ...devices["Pixel 7"] }, testMatch: /(layout|a11y)\.spec\.ts/ },
   ],
   webServer: {
     command: `npx next start -p ${PORT}`,

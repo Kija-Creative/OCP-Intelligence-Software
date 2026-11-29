@@ -394,8 +394,8 @@ export async function ensureCampaignPromotion(tx: Queryable, c: CampaignRow, now
   const prog = await tx.query<{ max_stamp_multiplier: number }>("select max_stamp_multiplier from loyalty_programs where organization_id = $1 and status = 'active'", [c.organization_id]);
   const effective = Math.min(multiplier, prog.rows[0]?.max_stamp_multiplier ?? multiplier);
   const { rows } = await tx.query<{ id: string }>(
-    `insert into promotions (organization_id, name, status, starts_at, ends_at, class_selector, multiplier, min_action, terms, campaign_id)
-     values ($1,$2,'active',$3,$4,$5::jsonb,$6,'reservation_after_start',$7,$8) returning id`,
+    `insert into promotions (organization_id, name, status, starts_at, ends_at, class_selector, multiplier, min_action, terms, campaign_id, member_eligibility)
+     values ($1,$2,'active',$3,$4,$5::jsonb,$6,'reservation_after_start',$7,$8,'{"campaign_recipients": true}'::jsonb) returning id`,
     [c.organization_id, `${effective}x stamps: ${k.name ?? "class"}`, now.toISOString(), k.ends_at.toISOString(), JSON.stringify({ class_ids: [c.target_class_id] }), effective,
       `Book this class after receiving the invitation and attend to earn ${effective}x loyalty stamps for that class. Bonus stamps are awarded after verified attendance, not for booking alone. One bonus per member per class. Cancelled or no-show bookings do not qualify.`, c.id]);
   await tx.query("update campaigns set promotion_id = $2 where id = $1", [c.id, rows[0].id]);

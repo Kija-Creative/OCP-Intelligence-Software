@@ -5,6 +5,7 @@ import { formatLocal } from "@/lib/time";
 import { Badge, ButtonLink, Card, EmptyState, ErrorState, Notice, PageHeader, money, num, tableClass } from "@/components/shared/ui";
 import { RedeemDesk } from "@/components/loyalty/staff/redeem-desk";
 import { TaskDoneForm } from "@/components/loyalty/staff/task-done-form";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 import {
   ISSUED_STATUS_FILTERS, REWARD_TYPE_LABELS, inOrder, listIssuedRewards, listOpenFulfillmentTasks, listRecentRedemptions, listSelectorOptions,
   type IssuedStatusFilter,
@@ -69,7 +70,8 @@ export default async function RewardsDeskPage({ searchParams }: { searchParams: 
                 {data.tasks.length === 0 ? (
                   <EmptyState title="Nothing waiting">Class and pass rewards create a task here. Grant the credit in Arketa, then mark the task done.</EmptyState>
                 ) : (
-                  <ul className="space-y-4">
+                  // Bounded, labelled scroll region (keyboard focusable): dozens of open tasks must not push the redeem form around.
+                  <ul className="max-h-[34rem] space-y-4 overflow-y-auto pr-1" tabIndex={0} aria-label="Open fulfillment tasks">
                     <li><Notice tone="warn" title="Not delivered automatically">These credits have NOT been granted yet. Staff must grant each one in Arketa, then press “Mark done”.</Notice></li>
                     {data.tasks.map((t) => (
                       <li key={t.id} className="space-y-2 rounded-xl border border-line p-4">
@@ -89,7 +91,7 @@ export default async function RewardsDeskPage({ searchParams }: { searchParams: 
             {data.recent.length === 0 ? (
               <div className="p-5"><EmptyState title="No redemptions yet">Redemptions you and your colleagues record will appear here.</EmptyState></div>
             ) : (
-              <div className={`${tableClass.wrap} border-0`}>
+              <ScrollRegion className={`${tableClass.wrap} border-0`}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Most recent reward redemptions</caption>
                   <thead><tr>{["When", "Member", "Reward", "Studio", "By", "Method", "Cost to studio", "Staff task"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -108,7 +110,7 @@ export default async function RewardsDeskPage({ searchParams }: { searchParams: 
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
           </Card>
 
@@ -125,7 +127,7 @@ export default async function RewardsDeskPage({ searchParams }: { searchParams: 
               <div className="p-5"><EmptyState title={status ? `No ${status} rewards` : "No rewards issued yet"}>Rewards are issued automatically when a member reaches a milestone.</EmptyState></div>
             ) : (
               <>
-                <div className={`${tableClass.wrap} border-0`}>
+                <ScrollRegion className={`${tableClass.wrap} border-0`}>
                   <table className={tableClass.table}>
                     <caption className="sr-only">Issued rewards{status ? `, ${status} only` : ""}, newest first</caption>
                     <thead><tr>{["Member", "Reward", "Status", "Issued", "Expires", "Redeemed"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -142,7 +144,7 @@ export default async function RewardsDeskPage({ searchParams }: { searchParams: 
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </ScrollRegion>
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3 text-[15px]">
                   <p>{num(data.issued.total)} reward{data.issued.total === 1 ? "" : "s"} · page {data.issued.page} of {data.issued.pages}</p>
                   <div className="flex gap-2">

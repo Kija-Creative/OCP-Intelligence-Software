@@ -5,6 +5,7 @@ import { Badge, Card, Field, Notice, PageHeader, inputClass, tableClass } from "
 import { SubmitButton } from "@/components/shared/submit-button";
 import { formatLocal } from "@/lib/time";
 import { attendAction, bookAction, heldAction, schedulerAction } from "./actions";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Demonstration tools" };
 
@@ -16,12 +17,23 @@ export default async function DemoToolsPage({ searchParams }: { searchParams: Pr
   const candidates = await listEnrollmentCandidates(ctx.db, ctx.org.id, 5);
   const enrolled = (await ctx.db.query<{ id: string; first_name: string; stamps: number }>(
     `select m.id, m.first_name, a.lifetime_stamps as stamps from loyalty_accounts a join members m on m.id = a.member_id
-      where a.organization_id = $1 order by a.lifetime_stamps asc, m.external_id limit 40`, [ctx.org.id])).rows;
-  const classes = (await ctx.db.query<{ id: string; name: string | null; location: string; starts_at: Date; promo: boolean }>(
-    `select c.id, ct.name, l.name as location, c.starts_at,
-            exists (select 1 from campaigns k where k.target_class_id = c.id and k.promotion_id is not null) as promo
-       from classes c join locations l on l.id = c.location_id left join class_types ct on ct.id = c.class_type_id
-      where c.organization_id = $1 and c.status = 'scheduled' and c.starts_at > $2 order by promo desc, c.starts_at limit 25`, [ctx.org.id, ctx.now.toISOString()])).rows;
+      where a.organization_id = $1 order by a.enrolled_at desc, m.external_id limit 40`, [ctx.org.id])).rows;
+  // Pairs of (member the campaign invited and who is enrolled in loyalty) x (the class promoted to them).
+  const pairSql = (booked: boolean) => `
+    select m.id as member_id, m.first_name, cl.id as class_id, ct.name, l.name as location, cl.starts_at
+      from campaign_recipients cr
+      join campaigns k on k.id = cr.campaign_id and k.promotion_id is not null and k.target_class_id is not null
+      join classes cl on cl.id = k.target_class_id and cl.status = 'scheduled' and cl.starts_at > $2
+      join members m on m.id = cr.member_id
+      join loyalty_accounts a on a.member_id = m.id and a.status = 'active'
+      join locations l on l.id = cl.location_id
+      left join class_types ct on ct.id = cl.class_type_id
+     where cr.organization_id = $1 and cr.status in ('queued', 'sent')
+       and ${booked ? "exists" : "not exists"} (select 1 from reservations r where r.class_id = cl.id and r.member_id = m.id and r.status = 'confirmed')
+     order by cl.starts_at, m.external_id limit 30`;
+  type Pair = { member_id: string; first_name: string; class_id: string; name: string | null; location: string; starts_at: Date };
+  const bookPairs = (await ctx.db.query<Pair>(pairSql(false), [ctx.org.id, ctx.now.toISOString()])).rows;
+  const heldPairs = (await ctx.db.query<Pair>(pairSql(true), [ctx.org.id, ctx.now.toISOString()])).rows;
 
   return (
     <>
@@ -34,12 +46,12 @@ export default async function DemoToolsPage({ searchParams }: { searchParams: Pr
 
         <Card title="1 · Members who can enroll (public enrollment form)">
           <p className="mb-3 text-muted">Use one of these on <code>/enroll/{ctx.org.slug}</code>: the form verifies email + last 4 digits of the phone on file.</p>
-          <div className={tableClass.wrap}>
+          <ScrollRegion className={tableClass.wrap}>
             <table className={tableClass.table} data-testid="enroll-candidates">
               <thead><tr>{["Name", "Email", "Phone last 4"].map((h) => <th key={h} className={tableClass.th}>{h}</th>)}</tr></thead>
               <tbody>{candidates.map((c) => (<tr key={c.id}><td className={tableClass.td}>{c.firstName}</td><td className={tableClass.td} data-testid="cand-email">{c.email}</td><td className={tableClass.td} data-testid="cand-last4">{c.phoneLast4}</td></tr>))}</tbody>
             </table>
-          </div>
+          </ScrollRegion>
         </Card>
 
         <Card title="2 · Studio reports verified attendance">
@@ -50,17 +62,21 @@ export default async function DemoToolsPage({ searchParams }: { searchParams: Pr
           </form>
         </Card>
 
-        <Card title="3 · Member books a promoted class, then it is held">
+        <Card title="3 · An invited member books the promoted class, then it is held">
+          <p className="mb-3 text-muted">Pairs come from real campaign recipients (messaged, enrolled in loyalty) and the class that was promoted to them. Start and approve a quiet-class campaign first.</p>
           <div className="grid gap-4 lg:grid-cols-2">
-            {([["Book", bookAction, "form-book"], ["Class held + check-in", heldAction, "form-held"]] as const).map(([label, action, id]) => (
+            {([["Book", bookAction, "form-book", bookPairs], ["Class held + check-in", heldAction, "form-held", heldPairs]] as const).map(([label, action, id, pairs]) => (
               <form key={id} action={action} className="space-y-3" data-testid={id}>
-                <Field label="Member" htmlFor={`${id}m`}><select id={`${id}m`} name="memberId" className={inputClass}>{enrolled.map((m) => <option key={m.id} value={m.id}>{m.first_name} ({m.stamps} stamps)</option>)}</select></Field>
-                <Field label="Class" htmlFor={`${id}c`}><select id={`${id}c`} name="classId" className={inputClass}>{classes.map((c) => <option key={c.id} value={c.id}>{c.promo ? "★ " : ""}{c.name ?? "Class"} · {c.location} · {formatLocal(c.starts_at, ctx.org.tz)}</option>)}</select></Field>
+                <Field label={label === "Book" ? "Invited member and promoted class (not yet booked)" : "Booked member and promoted class"} htmlFor={`${id}p`}>
+                  <select id={`${id}p`} name="pair" className={inputClass} disabled={pairs.length === 0}>
+                    {pairs.length === 0 ? <option value="">None available</option> : pairs.map((c) => (
+                      <option key={`${c.member_id}|${c.class_id}`} value={`${c.member_id}|${c.class_id}`}>{c.first_name} → {c.name ?? "Class"} · {c.location} · {formatLocal(c.starts_at, ctx.org.tz)}</option>))}
+                  </select>
+                </Field>
                 <SubmitButton variant="secondary" pendingLabel="Simulating…">{label}</SubmitButton>
               </form>
             ))}
           </div>
-          <p className="mt-3 text-sm text-muted">★ marks classes that have a campaign (and therefore a bonus-stamp promotion).</p>
         </Card>
 
         <Card title="4 · Run the scheduler now">

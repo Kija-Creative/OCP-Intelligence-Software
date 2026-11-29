@@ -254,7 +254,10 @@ describe("lifecycle and approval", () => {
     const id = res.campaignIds[0];
     await rejects(approveCampaignCommand(db, w.owner, id), "no_recipients");
     await buildRecipientsCommand(db, w.manager, id, NOW);
-    await expect(approveCampaignCommand(db, w.owner, id)).resolves.toEqual({ eligible: 3 });
+    // auto-drafts keep the default 10% holdout, assigned by a hash of the campaign id: so eligible + holdout is what is fixed
+    const approved = await approveCampaignCommand(db, w.owner, id);
+    expect(approved.eligible).toBeGreaterThan(0);
+    expect((await one<{ n: number }>("select count(*)::int n from campaign_recipients where campaign_id = $1 and status in ('eligible', 'holdout')", [id])).n).toBe(3);
     await rejects(approveCampaignCommand(db, w.owner, id), "invalid_transition"); // already approved
   });
 
@@ -308,8 +311,9 @@ describe("lifecycle and approval", () => {
     const id = await approvedCampaign(w);
     await queueCampaignCommand(db, w.manager, id, NOW);
     const promo = await one<{ id: string }>("select id from promotions where campaign_id = $1", [id]);
-    // a member books after the promotion opened: their enrollment is a promise already made
-    const m = await makeMember(db, w.org.orgId);
+    // a member the campaign invited books after the promotion opened: their enrollment is a promise already made
+    // (the bonus is offered only to messaged recipients, so a stranger would not be enrolled)
+    const m = (await one<{ member_id: string }>("select member_id from campaign_recipients where campaign_id = $1 and status in ('queued', 'sent') limit 1", [id])).member_id;
     const res = await book(db, { orgId: w.org.orgId, classId: w.classId, memberId: m, locId: w.org.locId, bookedAt: addHours(NOW, 1) });
     expect(await db.transaction((tx) => enrollReservationInPromotions(tx, { organizationId: w.org.orgId, reservationId: res, now: addHours(NOW, 2) }))).toBe(1);
 
@@ -483,6 +487,9 @@ describe("read models", () => {
 });
 
 describe("server actions: permission gate, friendly errors and honest messages", () => {
+  // The actions read the wall clock; fixtures live at the fixed NOW. Fake only Date so timers and I/O are unaffected.
+  beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW); });
+  afterAll(() => { vi.useRealTimers(); });
   const redirectedTo = async (p: Promise<unknown>) => {
     try { await p; } catch (e) { return String((e as { digest?: string }).digest ?? ""); }
     return "";
@@ -562,9 +569,9 @@ describe("server actions: permission gate, friendly errors and honest messages",
 
   it("budget refusals reach the person in plain words", async () => {
     const w = await world();
-    await db.query("insert into campaign_budgets (organization_id, month, budget_cents) values ($1, to_char(now() at time zone 'utc', 'YYYY-MM-01')::date, 1)", [w.org.orgId]);
-    const { id } = await createCampaignCommand(db, w.manager, quietInput(w, { assumedAttendancePct: 100 }), new Date());
-    await buildRecipientsCommand(db, w.manager, id, new Date());
+    await db.query("insert into campaign_budgets (organization_id, month, budget_cents) values ($1, '2026-03-01', 1)", [w.org.orgId]);
+    const { id } = await createCampaignCommand(db, w.manager, quietInput(w, { assumedAttendancePct: 100 }), NOW);
+    await buildRecipientsCommand(db, w.manager, id, NOW);
     await submitForApprovalCommand(db, w.manager, id);
     await approveCampaignCommand(db, w.owner, id);
     asUser(w.manager);

@@ -3,6 +3,7 @@ import { parseFilters } from "@/components/dashboard/filter-bar";
 import { EmptyState, Notice, PageHeader, num } from "@/components/shared/ui";
 import { ClassFilters, WINDOW_DAYS, type ClassQuery } from "@/components/classes/class-filters";
 import { ClassTable } from "@/components/classes/class-table";
+import { Pager } from "@/components/members/pager";
 import { loadOccupancyConfig } from "@/modules/occupancy/service";
 import { classBadges, classList, loadFilterOptions } from "@/modules/reporting/studio";
 
@@ -32,6 +33,15 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
     }),
   }));
   const quiet = query.when === "upcoming" ? list.items.filter((c) => classBadges(c, cfg).some((b) => b.key === "quiet")).length : 0;
+  // 50 per page: a studio group runs ~250 classes a week and one unbroken table is unusable.
+  const PAGE_SIZE = 50;
+  const total = list.items.length;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(pageCount, Math.max(1, Math.floor(Number(first(sp.page))) || 1));
+  const visible = list.items.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pagerParams: Record<string, string | undefined> = {
+    when: query.when, days: String(query.days), studio: query.studio, instructor: query.instructor, classType: query.classType, canceled: query.canceled ? "1" : undefined,
+  };
 
   return (
     <>
@@ -50,9 +60,10 @@ export default async function ClassesPage({ searchParams }: { searchParams: Prom
             {query.when === "upcoming" && quiet > 0 ? ` · ${num(quiet)} quiet` : ""}
           </p>
           {list.truncated && <Notice tone="info">Showing the first {num(list.items.length)} classes. Narrow the window or add a filter to see the rest.</Notice>}
-          <ClassTable items={list.items} cfg={cfg} tz={ctx.org.tz} mode={query.when} />
+          <ClassTable items={visible} cfg={cfg} tz={ctx.org.tz} mode={query.when} />
+          <Pager basePath="/dashboard/classes" params={pagerParams} page={page} pageCount={pageCount} total={total} pageSize={PAGE_SIZE} />
           <p className="text-muted">
-            Quiet = below {Math.round(cfg.lowOccupancyThreshold * 100)}% reserved with at least {cfg.minOpenSpots} spots open. Nearly full = at or above the {Math.round(cfg.targetOccupancy * 100)}% target.
+            Quiet = below {Math.round(cfg.lowOccupancyThreshold * 100)}% reserved with at least {cfg.minOpenSpots} spots open, flagged within {Math.max(...cfg.evaluateHoursBefore)} hours of the start (earlier classes are naturally under-booked). Nearly full = at or above the {Math.round(cfg.targetOccupancy * 100)}% target.
             Both thresholds are set for your organization. &quot;Typical for slot&quot; is the same studio, weekday and start hour over the previous weeks.
           </p>
         </div>

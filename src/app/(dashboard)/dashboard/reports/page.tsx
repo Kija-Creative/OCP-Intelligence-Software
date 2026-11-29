@@ -3,6 +3,7 @@ import { hasPermission } from "@/lib/auth/permissions";
 import { formatLocal } from "@/lib/time";
 import { ButtonLink, Card, EmptyState, Notice, PageHeader, buttonClass, inputClass, num, tableClass } from "@/components/shared/ui";
 import { EXPORT_META, EXPORT_TYPES } from "@/modules/reporting/exports";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Reports" };
 
@@ -96,7 +97,7 @@ export default async function ReportsPage() {
             {recent.length === 0 ? (
               <div className="p-5"><EmptyState title="No exports yet">Each download is listed here with who made it.</EmptyState></div>
             ) : (
-              <div className={`${tableClass.wrap} border-0`}>
+              <ScrollRegion className={`${tableClass.wrap} border-0`}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Most recent report exports</caption>
                   <thead><tr>{["When", "Who", "Report", "Range", "Rows"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -112,7 +113,7 @@ export default async function ReportsPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
           </Card>
         )}

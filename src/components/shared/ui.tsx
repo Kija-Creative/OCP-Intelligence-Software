@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import clsx from "clsx";
+import { ScrollRegion } from "./scroll-region";
 
 /**
  * Shared, server-safe UI primitives. Accessible by default (visible focus, >=16px text,
@@ -21,7 +22,9 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export function Card({ children, className, title, action, padded = true }: { children: ReactNode; className?: string; title?: ReactNode; action?: ReactNode; padded?: boolean }) {
   return (
-    <section className={clsx("rounded-2xl border border-line bg-card shadow-sm", className)}>
+    // min-w-0: a grid/flex child holding a wide table must be allowed to shrink (the table scrolls inside its own wrapper).
+    // overflow-wrap:anywhere lets long unbroken tokens (env var names, ids) wrap instead of widening the page on phones.
+    <section className={clsx("min-w-0 rounded-2xl border border-line bg-card shadow-sm [overflow-wrap:anywhere]", className)}>
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
           <h2 className="text-lg font-bold uppercase tracking-wide text-brand">{title}</h2>
@@ -114,7 +117,9 @@ export function Meter({ value, max = 100, label, tone = "brand" }: { value: numb
 }
 
 export const tableClass = {
-  wrap: "overflow-x-auto rounded-2xl border border-line bg-card",
+  // `relative`: absolutely-positioned children (e.g. sr-only labels in header cells) must be contained by the scroll
+  // wrapper, otherwise they sit outside it and silently widen the whole page on phones.
+  wrap: "relative overflow-x-auto rounded-2xl border border-line bg-card",
   table: "w-full min-w-[640px] text-left text-[15px]",
   th: "whitespace-nowrap border-b border-line bg-[#efece4] px-4 py-2.5 text-sm font-bold uppercase tracking-wide text-muted",
   td: "border-b border-line/70 px-4 py-2.5 align-top",
@@ -144,7 +149,8 @@ export function Heatmap({ cells, metric = "reserved" }: { cells: { dow: number; 
   const by = new Map(cells.map((c) => [`${c.dow}:${c.hour}`, c] as const));
   const shade = (v: number) => `color-mix(in srgb, var(--brand) ${Math.round(8 + v * 92)}%, #ffffff)`;
   return (
-    <div className="overflow-x-auto">
+    <div>
+      <ScrollRegion label="Occupancy heatmap" className="overflow-x-auto">
       <table className="min-w-[560px] border-separate border-spacing-1 text-center text-sm" aria-label={`${metric} occupancy by weekday and hour`}>
         <thead>
           <tr><th className="w-14" />{days.map((d) => <th key={d} className="font-bold text-muted">{names[d]}</th>)}</tr>
@@ -168,6 +174,7 @@ export function Heatmap({ cells, metric = "reserved" }: { cells: { dow: number; 
           ))}
         </tbody>
       </table>
+      </ScrollRegion>
       <p className="mt-2 text-sm text-muted">Percent of bookable capacity ({metric}). Darker = fuller. Canceled classes excluded.</p>
     </div>
   );

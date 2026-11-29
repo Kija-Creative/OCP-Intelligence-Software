@@ -507,4 +507,21 @@ describe("bonus promotion created by a campaign", () => {
     expect(batch).toMatchObject({ awarded: 1, bonusStamps: 1 });
     expect((await one<{ n: number }>("select lifetime_stamps n from loyalty_accounts where member_id=$1", [m])).n).toBe(2);
   });
+
+  it("the bonus is offered only to members the campaign messaged: a non-recipient who books the class is not enrolled", async () => {
+    const { org, classId } = await quietSetup();
+    const invited = await goodMember(org);
+    const stranger = await goodMember(org, { email: "stranger@example.test" });
+    await setConsent(org.orgId, stranger, "opted_out"); // not messaged => not a recipient
+    const id = await newCampaign(org, classId);
+    await buildCampaignRecipients(db, { organizationId: org.orgId, campaignId: id, now: NOW });
+    await approve(org, id);
+    await queueCampaign(db, { organizationId: org.orgId, campaignId: id, actor: owner(org), now: NOW });
+    await processCampaignQueue(db, { organizationId: org.orgId, now: NOW, providers: createMockProviders() });
+    const later = addHours(NOW, 1);
+    const rInvited = await book(db, { orgId: org.orgId, classId, memberId: invited, locId: org.locId, bookedAt: later });
+    const rStranger = await book(db, { orgId: org.orgId, classId, memberId: stranger, locId: org.locId, bookedAt: later });
+    expect(await db.transaction((tx) => enrollReservationInPromotions(tx, { organizationId: org.orgId, reservationId: rInvited, now: later }))).toBe(1);
+    expect(await db.transaction((tx) => enrollReservationInPromotions(tx, { organizationId: org.orgId, reservationId: rStranger, now: later }))).toBe(0);
+  });
 });

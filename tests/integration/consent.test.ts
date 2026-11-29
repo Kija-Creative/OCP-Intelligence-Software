@@ -1,12 +1,21 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../helpers/db";
 import { makeMember, makeOrg, NOW, type TestOrg } from "../helpers/fixtures";
 import type { Database } from "@/lib/database/types";
 import { sha256, signToken } from "@/lib/security/crypto";
 import { loadMemberContexts } from "@/modules/campaigns/context";
-import { optInMember, promotionalStatus, readUnsubscribeToken, unsubscribeMember, unsubscribeWithToken } from "@/modules/notifications/consent";
+import { resetRateLimits } from "@/lib/security/rate-limit";
+import { confirmUnsubscribeAction } from "@/app/(public)/u/[token]/actions";
+import { loadUnsubscribeContext, optInMember, promotionalStatus, readUnsubscribeToken, unsubscribeMember, unsubscribeWithToken } from "@/modules/notifications/consent";
 
 let db: Database;
+/** Client address the mocked request headers report (the public action rate-limits by it). */
+let clientIp = "203.0.113.10";
+
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-forwarded-for": `${clientIp}, 10.0.0.1` }) }));
+vi.mock("@/lib/database", async (orig) => ({ ...(await orig<typeof import("@/lib/database")>()), getDb: async () => db }));
+vi.mock("@/lib/demo", () => ({ ensureDemoReady: async () => undefined }));
+
 let A: TestOrg;
 let B: TestOrg;
 beforeAll(async () => {
@@ -170,5 +179,60 @@ describe("explicit opt-in", () => {
     const mA = await makeMember(db, A.orgId);
     expect(await optInMember(db, { organizationId: B.orgId, memberId: mA, channel: "email", source: "member_portal" })).toEqual({ status: "member_not_found" });
     expect(await promotionalStatus(db, A.orgId, mA, "email")).toBe("unknown");
+  });
+});
+
+describe("public unsubscribe page action (POST only, rate limited)", () => {
+  beforeEach(() => resetRateLimits());
+  const digestOf = async (p: Promise<unknown>) => {
+    try { await p; } catch (e) { return String((e as { digest?: string }).digest ?? ""); }
+    return "";
+  };
+
+  it("a valid token unsubscribes, then redirects to the confirmation state", async () => {
+    const m = await makeMember(db, A.orgId, { email: "post.me@example.test" });
+    await setPref(A.orgId, m, "email", "promotional", "opted_in");
+    // nothing happens until the action (the POST) runs: rendering the page only READS
+    const t = readUnsubscribeToken(token(m, A.orgId, "email"), NOW);
+    expect(t.ok).toBe(true);
+    if (t.ok) expect(await loadUnsubscribeContext(db, t.payload)).toMatchObject({ alreadyOptedOut: false });
+    expect(await promotionalStatus(db, A.orgId, m, "email")).toBe("opted_in");
+
+    const live = signToken({ m, o: A.orgId, ch: "email" }, "unsubscribe", 3600); // real clock: the action verifies against now
+    expect(await digestOf(confirmUnsubscribeAction(live))).toContain(`/u/${live}?done=1`);
+    expect(await promotionalStatus(db, A.orgId, m, "email")).toBe("opted_out");
+    expect(await suppressionCount(A.orgId, sha256("post.me@example.test"))).toBe(1);
+    const ctx = await loadUnsubscribeContext(db, { m, o: A.orgId, ch: "email" });
+    expect(ctx).toMatchObject({ alreadyOptedOut: true, organizationName: "Oak Cliff Pilates" });
+    // pressing the button twice is harmless
+    expect(await digestOf(confirmUnsubscribeAction(live))).toContain("?done=1");
+    expect(await suppressionCount(A.orgId, sha256("post.me@example.test"))).toBe(1);
+    expect(await auditCount(A.orgId, m, "consent.unsubscribed")).toBe(1);
+  });
+
+  it("invalid, expired and cross-tenant tokens change nothing and redirect to an explanatory page", async () => {
+    const m = await makeMember(db, A.orgId, { email: "keep.me@example.test" });
+    await setPref(A.orgId, m, "email", "promotional", "opted_in");
+    expect(await digestOf(confirmUnsubscribeAction("../../etc/passwd"))).toContain("/u/invalid");
+    expect(await digestOf(confirmUnsubscribeAction("short"))).toContain("/u/invalid");
+    const expired = signToken({ m, o: A.orgId, ch: "email" }, "unsubscribe", 60, new Date(Date.now() - 3600_000));
+    expect(await digestOf(confirmUnsubscribeAction(expired))).toContain(`/u/${expired}`);
+    expect(await digestOf(confirmUnsubscribeAction(expired))).not.toContain("done=1");
+    const crossTenant = signToken({ m, o: B.orgId, ch: "email" }, "unsubscribe", 3600);
+    expect(await digestOf(confirmUnsubscribeAction(crossTenant))).not.toContain("done=1");
+    expect(await promotionalStatus(db, A.orgId, m, "email")).toBe("opted_in");
+    expect(await suppressionCount(A.orgId, sha256("keep.me@example.test"))).toBe(0);
+    expect(await loadUnsubscribeContext(db, { m, o: B.orgId, ch: "email" })).toBeNull(); // the page shows "couldn't find this subscription"
+  });
+
+  it("is rate limited per client address", async () => {
+    const m = await makeMember(db, A.orgId, { email: "limited@example.test" });
+    const live = signToken({ m, o: A.orgId, ch: "email" }, "unsubscribe", 3600);
+    clientIp = "198.51.100.77";
+    for (let i = 0; i < 20; i++) expect(await digestOf(confirmUnsubscribeAction(live))).toContain("done=1");
+    expect(await digestOf(confirmUnsubscribeAction(live))).toContain("?e=rate");
+    clientIp = "198.51.100.78"; // a different address is unaffected
+    expect(await digestOf(confirmUnsubscribeAction(live))).toContain("done=1");
+    clientIp = "203.0.113.10";
   });
 });

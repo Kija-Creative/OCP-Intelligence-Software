@@ -1,12 +1,13 @@
 import { Meter, num, pct, tableClass } from "@/components/shared/ui";
 import type { GroupRow } from "@/modules/occupancy/service";
 import type { BucketCount } from "@/modules/reporting/studio";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 /** Reserved and attended occupancy per hour or weekday, one meter pair per row (no client JS). */
 export function OccupancyBars({ rows, caption, labelHeader }: { rows: GroupRow[]; caption: string; labelHeader: string }) {
   if (rows.length === 0) return <p className="text-muted">No held classes in this range.</p>;
   return (
-    <div className={tableClass.wrap}>
+    <ScrollRegion className={tableClass.wrap}>
       <table className={tableClass.table + " min-w-[520px]"}>
         <caption className="sr-only">{caption}</caption>
         <thead><tr>{[labelHeader, "Classes", "Reserved", "Attended"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -25,7 +26,7 @@ export function OccupancyBars({ rows, caption, labelHeader }: { rows: GroupRow[]
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -33,7 +34,7 @@ export function OccupancyBars({ rows, caption, labelHeader }: { rows: GroupRow[]
 export function BreakdownTable({ rows, caption, labelHeader }: { rows: GroupRow[]; caption: string; labelHeader: string }) {
   if (rows.length === 0) return <p className="text-muted">No held classes in this range.</p>;
   return (
-    <div className={tableClass.wrap}>
+    <ScrollRegion className={tableClass.wrap}>
       <table className={tableClass.table}>
         <caption className="sr-only">{caption}</caption>
         <thead><tr>{[labelHeader, "Classes", "Reserved", "Attended", "Cancellation rate", "No-show rate"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -50,7 +51,7 @@ export function BreakdownTable({ rows, caption, labelHeader }: { rows: GroupRow[
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

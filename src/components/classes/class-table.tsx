@@ -3,11 +3,12 @@ import { Badge, Meter, num, pct, tableClass } from "@/components/shared/ui";
 import { fmtDateTime, fmtHours, fmtPct } from "@/components/reports/format";
 import { classBadges, type ClassListItem } from "@/modules/reporting/studio";
 import type { OccupancyConfig } from "@/config/defaults";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 /** Class list: capacity, who is booked, how it compares with the same slot, and status badges. */
 export function ClassTable({ items, cfg, tz, mode }: { items: ClassListItem[]; cfg: OccupancyConfig; tz: string; mode: "upcoming" | "past" }) {
   return (
-    <div className={tableClass.wrap}>
+    <ScrollRegion className={tableClass.wrap}>
       <table className={tableClass.table + " min-w-[1000px]"}>
         <caption className="sr-only">{mode === "upcoming" ? "Upcoming classes" : "Past classes"}</caption>
         <thead>
@@ -25,8 +26,8 @@ export function ClassTable({ items, cfg, tz, mode }: { items: ClassListItem[]; c
                   <Link className="font-semibold text-brand underline" href={`/dashboard/classes/${c.classId}`}>{c.className}</Link>
                   <div className="text-sm text-muted">{c.instructorName ?? "No instructor"}</div>
                 </th>
-                <td className={tableClass.td}>{c.locationName}</td>
-                <td className={tableClass.td}>{fmtDateTime(c.startsAt, tz)}<div className="text-sm text-muted">{fmtHours(c.hoursUntil)}</div></td>
+                <td className={tableClass.td + " whitespace-nowrap"}>{c.locationName}</td>
+                <td className={tableClass.td + " whitespace-nowrap"}>{fmtDateTime(c.startsAt, tz)}<div className="text-sm text-muted">{fmtHours(c.hoursUntil)}</div></td>
                 <td className={tableClass.td + " tabular-nums"}>{c.bookableCapacity}{c.bookableCapacity !== c.capacity && <span className="text-sm text-muted"> of {c.capacity}</span>}</td>
                 <td className={tableClass.td + " tabular-nums"}>{c.confirmed}{c.waitlisted > 0 && <span className="text-sm text-muted"> (+{c.waitlisted} waitlist)</span>}</td>
                 <td className={tableClass.td + " tabular-nums"}>{c.remaining}</td>
@@ -50,6 +51,6 @@ export function ClassTable({ items, cfg, tz, mode }: { items: ClassListItem[]; c
           })}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }

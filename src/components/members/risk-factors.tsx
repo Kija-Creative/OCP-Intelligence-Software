@@ -1,6 +1,7 @@
 import { Badge, tableClass } from "@/components/shared/ui";
 import { RISK_LABELS, RISK_TONE } from "@/modules/reporting/members";
 import type { RiskClass, RiskFactor } from "@/modules/retention/scoring";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export function RiskBadge({ classification, score }: { classification: RiskClass; score?: number | null }) {
   return (
@@ -20,7 +21,7 @@ export function RiskFactorTable({ factors, score }: { factors: RiskFactor[]; sco
     return <p className="text-muted">No factor breakdown was recorded for this score (members without enough history are not scored on factors).</p>;
   }
   return (
-    <div className={tableClass.wrap}>
+    <ScrollRegion className={tableClass.wrap}>
       <table className={tableClass.table}>
         <caption className="sr-only">Risk score factors and the points each contributes</caption>
         <thead>
@@ -41,7 +42,7 @@ export function RiskFactorTable({ factors, score }: { factors: RiskFactor[]; sco
           <tr><th scope="row" colSpan={3} className={tableClass.td + " text-right font-bold"}>Score (0-100, rounded)</th><td className={tableClass.td + " font-extrabold tabular-nums"}>{score}</td><td className={tableClass.td} /></tr>
         </tfoot>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

@@ -174,3 +174,15 @@ it("completeJob only completes a running job", async () => {
   await completeJob(db, { id: id! } as never, {}, NOW);
   expect((await one<{ status: string }>("select status from scheduled_jobs where id=$1", [id])).status).toBe("queued");
 });
+
+describe("manual run-now vs periodic scheduling", () => {
+  it("a forced (manual) schedule always creates fresh jobs, while the periodic one stays once-per-bucket", async () => {
+    const org = await makeOrg(db);
+    const first = await scheduleRecurringJobs(db, org.orgId, NOW);
+    expect(await scheduleRecurringJobs(db, org.orgId, NOW)).toBe(0); // same bucket: nothing new
+    const forced = await scheduleRecurringJobs(db, org.orgId, NOW, undefined, { force: true });
+    expect(forced).toBe(first); // run-now creates every job again
+    expect(await scheduleRecurringJobs(db, org.orgId, NOW, undefined, { force: true })).toBe(first); // and again
+    expect(await scheduleRecurringJobs(db, org.orgId, NOW)).toBe(0); // the periodic key is untouched
+  });
+});

@@ -8,6 +8,7 @@ import { TemplateEditor } from "@/components/campaigns/template-editor";
 import { TEMPLATE_VARIABLES } from "@/modules/notifications/templates";
 import { CAMPAIGN_SUPPLIED_VARIABLES, listTemplateGroups, type TemplateGroup } from "@/modules/settings/templates";
 import { setTemplateActiveAction } from "./actions";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Templates" };
 
@@ -41,7 +42,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
           {groups.length === 0 ? (
             <EmptyState title="No templates">Templates appear once the organization is set up.</EmptyState>
           ) : (
-            <div className={tableClass.wrap}>
+            <ScrollRegion className={tableClass.wrap}>
               <table className={tableClass.table}>
                 <caption className="sr-only">Templates by key and channel with the version in use</caption>
                 <thead><tr>{["Template", "Channel", "Kind", "In use", "Versions", ""].map((h, i) => <th key={`${h}${i}`} scope="col" className={tableClass.th}>{h || <span className="sr-only">Action</span>}</th>)}</tr></thead>
@@ -58,7 +59,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
 
           {selected && (
@@ -83,7 +84,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
                 {selected.versions.length === 0 ? (
                   <div className="p-5"><EmptyState title="No saved versions">Only the built-in default exists.</EmptyState></div>
                 ) : (
-                  <div className={tableClass.wrap + " border-0"}>
+                  <ScrollRegion className={tableClass.wrap + " border-0"}>
                     <table className={tableClass.table}>
                       <caption className="sr-only">Saved versions of this template</caption>
                       <thead><tr>{["Version", "Saved", "Status", "Text", ""].map((h, i) => <th key={`${h}${i}`} scope="col" className={tableClass.th}>{h || <span className="sr-only">Action</span>}</th>)}</tr></thead>
@@ -112,7 +113,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </ScrollRegion>
                 )}
               </Card>
             </section>

@@ -144,7 +144,7 @@ export async function runSchedulerNow(
   requirePermission(p, "settings.manage");
   const clock = deps.now ?? (() => new Date());
   const startedAt = clock();
-  const scheduled = await scheduleRecurringJobs(db, p.orgId, startedAt);
+  const scheduled = await scheduleRecurringJobs(db, p.orgId, startedAt, undefined, { force: true }); // "run now" must always run
   const summary = await runDueJobs(db, deps.handlers, {
     organizationId: p.orgId, maxJobs: deps.maxJobs ?? 30, budgetMs: deps.budgetMs ?? 30_000, now: clock, workerId: `dashboard-${p.userId.slice(0, 8)}`,
   });

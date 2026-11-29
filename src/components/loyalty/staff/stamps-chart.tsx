@@ -1,6 +1,7 @@
 "use client";
 
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export interface WeeklyPoint { weekStart: string; label: string; earned: number; bonus: number }
 
@@ -42,7 +43,7 @@ export function StampsChart({ data }: { data: WeeklyPoint[] }) {
       <figcaption>
         <details>
           <summary className="min-h-11 cursor-pointer py-2 font-semibold text-brand underline">Show as a table</summary>
-          <div className="overflow-x-auto rounded-2xl border border-line">
+          <ScrollRegion className="overflow-x-auto rounded-2xl border border-line">
             <table className="w-full min-w-[320px] text-left text-[15px]">
               <caption className="sr-only">Stamps awarded per week</caption>
               <thead><tr>{["Week of", "Class stamps", "Bonus stamps"].map((h) => <th key={h} scope="col" className="whitespace-nowrap border-b border-line bg-[#efece4] px-4 py-2.5 text-sm font-bold uppercase tracking-wide text-muted">{h}</th>)}</tr></thead>
@@ -56,7 +57,7 @@ export function StampsChart({ data }: { data: WeeklyPoint[] }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
         </details>
       </figcaption>
     </figure>

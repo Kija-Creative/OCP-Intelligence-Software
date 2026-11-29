@@ -4,6 +4,7 @@ import { Badge, Card, ErrorState, ModeBadge, Notice, PageHeader, tableClass } fr
 import { safeLoad } from "@/components/campaigns/safe-load";
 import { resolveProviders } from "@/modules/notifications/resolve";
 import { walletCapabilities } from "@/modules/wallet/capabilities";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 import {
   buildIntegrationBoard, loadConnectionRows, loadCredentialPresence, platformEnv, type EffectiveMode, type EnvPresence, type ProviderBoardEntry,
 } from "@/modules/settings/integrations";
@@ -29,13 +30,13 @@ function EnvRow({ e }: { e: EnvPresence }) {
 function EnvTable({ env, label }: { env: EnvPresence[]; label: string }) {
   if (env.length === 0) return <p className="text-sm text-muted">No environment variables are involved.</p>;
   return (
-    <div className={tableClass.wrap}>
+    <ScrollRegion className={tableClass.wrap}>
       <table className={tableClass.table + " min-w-[420px]"}>
         <caption className="sr-only">{label}: environment variables and whether they are set (values are never shown)</caption>
         <thead><tr>{["Variable", "Kind", "State"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
         <tbody>{env.map((e) => <EnvRow key={e.name} e={e} />)}</tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 
@@ -106,7 +107,7 @@ export default async function IntegrationsPage() {
           <Notice tone="bad" title="UNVERIFIED: the official Arketa OpenAPI document could not be retrieved">
             The build environment could not reach Arketa&apos;s documentation, so only three things are taken from the product specification: the <strong>base URL</strong>, <strong>bearer-token authentication</strong> and the <strong>read of classes</strong> (<code>classes?limit=</code>). Every other route, response field, status value, pagination parameter and identifier is <strong>UNVERIFIED</strong>. Nothing is guessed: until an authorised person supplies and checks the mapping against the official spec, those resources are skipped with a visible reason. See INTEGRATIONS.md for the full list.
           </Notice>
-          <div className={tableClass.wrap + " mt-4"}>
+          <ScrollRegion className={tableClass.wrap + " mt-4"}>
             <table className={tableClass.table}>
               <caption className="sr-only">Arketa resources and their verification status</caption>
               <thead><tr>{["Resource", "What this product needs it for", "Status"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -120,7 +121,7 @@ export default async function IntegrationsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           <p className="mt-3 text-sm text-muted">Arketa remains the system of record and has no sandbox: this product only ever issues read-only requests to it, and only when live reads are explicitly enabled.</p>
         </Card>
 

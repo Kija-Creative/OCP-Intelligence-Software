@@ -464,13 +464,20 @@ export interface ClassBadge { key: "canceled" | "quiet" | "nearly_full" | "full"
  *  - Quiet: below `lowOccupancyThreshold` with at least `minOpenSpots` open (same rule as the quiet-class campaign engine).
  *  - Nearly full: at or above `targetOccupancy` and still spots left.
  */
-export function classBadges(c: Pick<ClassListItem, "status" | "fillPct" | "remaining" | "bookableCapacity">, cfg: OccupancyConfig): ClassBadge[] {
+export function classBadges(
+  c: Pick<ClassListItem, "status" | "fillPct" | "remaining" | "bookableCapacity"> & Partial<Pick<ClassListItem, "hoursUntil">>,
+  cfg: OccupancyConfig,
+): ClassBadge[] {
   if (c.status === "canceled") return [{ key: "canceled", label: "Canceled", tone: "bad" }];
   if (c.status !== "scheduled") return [];
   const out: ClassBadge[] = [];
+  // "Quiet" is only meaningful inside the evaluation window: a class five days out is naturally under-booked,
+  // and calling it quiet would flag nearly everything. The campaign engine uses the same window.
+  const evaluationWindowHours = Math.max(...(cfg.evaluateHoursBefore.length ? cfg.evaluateHoursBefore : [24]));
+  const inWindow = c.hoursUntil === undefined || c.hoursUntil <= evaluationWindowHours;
   if (c.bookableCapacity > 0 && c.remaining === 0) out.push({ key: "full", label: "Full", tone: "good" });
   else if (c.bookableCapacity > 0 && c.fillPct >= cfg.targetOccupancy) out.push({ key: "nearly_full", label: "Nearly full", tone: "info" });
-  else if (c.fillPct < cfg.lowOccupancyThreshold && c.remaining >= cfg.minOpenSpots) out.push({ key: "quiet", label: "Quiet", tone: "warn" });
+  else if (inWindow && c.fillPct < cfg.lowOccupancyThreshold && c.remaining >= cfg.minOpenSpots) out.push({ key: "quiet", label: "Quiet", tone: "warn" });
   return out;
 }
 

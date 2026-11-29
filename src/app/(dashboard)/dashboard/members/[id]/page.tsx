@@ -7,6 +7,7 @@ import { AdjustStampsForm, ExclusionForm, ReverseEntryForm } from "@/components/
 import { RISK_DISCLAIMER, RiskBadge, RiskFactorTable } from "@/components/members/risk-factors";
 import { fmtDate, fmtDateTime } from "@/components/reports/format";
 import { loadMemberProfile, MEMBERSHIP_LABELS, UUID_RE } from "@/modules/reporting/members";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Member" };
 
@@ -118,7 +119,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                 <div>
                   <h3 className="font-bold">Communication consent (read-only)</h3>
                   {p.consents.length === 0 ? <p className="text-muted">No consent records.</p> : (
-                    <div className={tableClass.wrap + " mt-1"}>
+                    <ScrollRegion className={tableClass.wrap + " mt-1"}>
                       <table className={tableClass.table + " min-w-[420px]"}>
                         <caption className="sr-only">Consent status by channel and category</caption>
                         <thead><tr>{["Channel", "Category", "Status", "Source"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -132,7 +133,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </ScrollRegion>
                   )}
                   <p className="mt-1 text-sm text-muted">Members manage their own consent. A booking email address is not promotional consent: unknown means nothing is sent.</p>
                 </div>
@@ -143,7 +144,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
 
         <Card title="Recent attendance (last 20)" padded={false} className="lg:col-span-2">
           {p.attendance.length === 0 ? <div className="p-5"><EmptyState title="No attendance recorded" /></div> : (
-            <div className={tableClass.wrap + " border-0"}>
+            <ScrollRegion className={tableClass.wrap + " border-0"}>
               <table className={tableClass.table}>
                 <caption className="sr-only">Most recent attendance events</caption>
                 <thead><tr>{["When", "Class", "Studio", "Instructor", "Result"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -159,13 +160,13 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
         </Card>
 
         <Card title="Upcoming bookings" padded={false} className="lg:col-span-2">
           {p.upcoming.length === 0 ? <div className="p-5"><EmptyState title="Nothing booked ahead" /></div> : (
-            <div className={tableClass.wrap + " border-0"}>
+            <ScrollRegion className={tableClass.wrap + " border-0"}>
               <table className={tableClass.table}>
                 <caption className="sr-only">Upcoming reservations</caption>
                 <thead><tr>{["Starts", "Class", "Studio", "Booking"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -180,13 +181,13 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
         </Card>
 
         {p.account && (
           <Card title="Stamp ledger (latest 15)" className="lg:col-span-2" padded={false}>
-            <div className={tableClass.wrap + " border-0"}>
+            <ScrollRegion className={tableClass.wrap + " border-0"}>
               <table className={tableClass.table + " min-w-[760px]"}>
                 <caption className="sr-only">Most recent loyalty ledger entries</caption>
                 <thead><tr>{["When", "Entry", "Stamps", "Lifetime after", "Reason", canAdjust ? "Correction" : "Status"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -211,7 +212,7 @@ export default async function MemberProfilePage({ params }: { params: Promise<{ 
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
             {p.ledger.length === 0 && <p className="p-5 text-muted">No ledger entries yet.</p>}
           </Card>
         )}

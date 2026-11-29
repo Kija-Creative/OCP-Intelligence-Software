@@ -10,6 +10,7 @@ import {
 } from "@/modules/reporting/members";
 import { loadFilterOptions } from "@/modules/reporting/studio";
 import type { RiskClass } from "@/modules/retention/scoring";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Retention" };
 
@@ -116,7 +117,7 @@ export default async function RetentionPage({ searchParams }: { searchParams: Pr
           </EmptyState>
         ) : (
           <>
-            <div className={tableClass.wrap}>
+            <ScrollRegion className={tableClass.wrap}>
               <table className={tableClass.table + " min-w-[820px]"}>
                 <caption className="sr-only">Members flagged by the latest risk evaluation, highest score first</caption>
                 <thead><tr>{["Member", "Home studio", "Class", "Days since last class", "Why"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -142,7 +143,7 @@ export default async function RetentionPage({ searchParams }: { searchParams: Pr
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
             <Pager basePath="/dashboard/retention" params={{ risk: classes.length === 1 ? classes[0] : undefined, studio, classType }} page={pageNum} pageCount={pageCount} total={list.total} pageSize={list.pageSize} />
           </>
         )}
@@ -151,7 +152,7 @@ export default async function RetentionPage({ searchParams }: { searchParams: Pr
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <Card title="Classification history" padded={false}>
           {history.length === 0 ? <div className="p-5"><EmptyState title="No snapshots yet" /></div> : (
-            <div className={tableClass.wrap + " border-0"}>
+            <ScrollRegion className={tableClass.wrap + " border-0"}>
               <table className={tableClass.table + " min-w-[560px]"}>
                 <caption className="sr-only">Members per classification on each evaluation date, newest first</caption>
                 <thead><tr><th scope="col" className={tableClass.th}>Evaluated</th>{RISK_CLASSES.map((k) => <th key={k} scope="col" className={tableClass.th}>{RISK_LABELS[k]}</th>)}</tr></thead>
@@ -164,7 +165,7 @@ export default async function RetentionPage({ searchParams }: { searchParams: Pr
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
           )}
         </Card>
 
@@ -173,7 +174,7 @@ export default async function RetentionPage({ searchParams }: { searchParams: Pr
             <ul className="list-disc space-y-2 pl-5">
               {describeRiskFormula(cfg).map((line) => <li key={line}>{line}</li>)}
             </ul>
-            <div className={tableClass.wrap}>
+            <ScrollRegion className={tableClass.wrap}>
               <table className={tableClass.table + " min-w-[420px]"}>
                 <caption className="sr-only">Configured weights and thresholds</caption>
                 <thead><tr><th scope="col" className={tableClass.th}>Setting</th><th scope="col" className={tableClass.th}>Value</th></tr></thead>
@@ -189,7 +190,7 @@ export default async function RetentionPage({ searchParams }: { searchParams: Pr
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollRegion>
             <p className="text-muted">Weights and thresholds are stored per organization in settings and can be changed by an administrator. {settings.usingDefaults && "This organization has no saved overrides, so the built-in demonstration values apply; they are not universal rules."}</p>
           </div>
         </Card>

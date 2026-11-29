@@ -5,6 +5,7 @@ import { ProgramForm } from "@/components/loyalty/staff/program-form";
 import { RewardRuleForm } from "@/components/loyalty/staff/reward-rule-form";
 import { EndPromotionForm, PromotionForm } from "@/components/loyalty/staff/promotion-form";
 import { REWARD_TYPES, REWARD_TYPE_LABELS, inOrder, listPromotions, listRewardRules, listSelectorOptions, loadProgramView, type PromotionPhase } from "@/modules/loyalty/admin";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Program settings" };
 
@@ -90,7 +91,7 @@ export default async function ProgramAdminPage() {
             {live.length === 0 ? (
               <div className="p-5"><EmptyState title="No active promotions">Create one above. It applies to bookings made inside its window.</EmptyState></div>
             ) : (
-              <div className={`${tableClass.wrap} border-0`}>
+              <ScrollRegion className={`${tableClass.wrap} border-0`}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Active promotions</caption>
                   <thead><tr>{["Promotion", "State", "Window", "Multiplier", "Enrolled", "Bonus stamps issued", ""].map((h, i) => <th key={i} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -108,14 +109,14 @@ export default async function ProgramAdminPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             )}
             <p className="px-5 pb-4 pt-2 text-sm text-muted">Ending a promotion only stops <strong>new</strong> enrolments. Members who already booked keep their terms and still earn the bonus.</p>
           </Card>
 
           {past.length > 0 && (
             <Card title="Ended and canceled promotions" padded={false}>
-              <div className={`${tableClass.wrap} border-0`}>
+              <ScrollRegion className={`${tableClass.wrap} border-0`}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Ended and canceled promotions</caption>
                   <thead><tr>{["Promotion", "State", "Window", "Multiplier", "Enrolled", "Bonus stamps issued"].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
@@ -132,7 +133,7 @@ export default async function ProgramAdminPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </ScrollRegion>
             </Card>
           )}
         </div>

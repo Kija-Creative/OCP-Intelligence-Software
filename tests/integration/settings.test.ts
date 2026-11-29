@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createTestDb } from "../helpers/db";
 import { makeOrg, makeUser, NOW, type TestOrg } from "../helpers/fixtures";
@@ -15,8 +15,27 @@ import { enqueueJob, claimJob, failJob, DEFAULT_SCHEDULE, type JobHandler, type 
 import { budgetStatus } from "@/modules/campaigns/service";
 import { DEFAULT_TEMPLATES } from "@/modules/notifications/templates";
 import { encryptJson } from "@/lib/security/crypto";
+import * as settingsActions from "@/app/(dashboard)/dashboard/settings/actions";
+import * as templateActions from "@/app/(dashboard)/dashboard/templates/actions";
+import * as automationActions from "@/app/(dashboard)/dashboard/automations/actions";
 
 let db: Database;
+/** Who the mocked session belongs to for the server-action tests (null = signed out). */
+let acting: (SettingsPrincipal & { locationIds?: string[] }) | null = null;
+
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/database", async (orig) => ({ ...(await orig<typeof import("@/lib/database")>()), getDb: async () => db }));
+vi.mock("@/lib/auth/session", async () => {
+  const { hasPermission, PermissionError } = await import("@/lib/auth/permissions");
+  return {
+    getStaffSession: async () => null,
+    assertStaff: async (permission: Parameters<typeof hasPermission>[1]) => {
+      if (!acting || !hasPermission(acting.role, permission)) throw new PermissionError(permission);
+      return { kind: "staff" as const, userId: acting.userId, orgId: acting.orgId, role: acting.role, locationIds: acting.locationIds ?? [], email: "x@test.test", name: "Test", orgName: "Test", isDemoUser: false };
+    },
+  };
+});
+
 let A: TestOrg;
 let B: TestOrg;
 let ownerA: SettingsPrincipal;
@@ -340,8 +359,9 @@ describe("automations", () => {
     expect(report.skipped).toEqual(expect.arrayContaining([{ jobType: "sync_members", reason: "Live studio sync is not implemented in this build" }]));
     expect((await rows<{ status: string }>("select status from scheduled_jobs where id = $1", [other.id]))[0].status).toBe("queued"); // org B untouched
     expect((await rows("select 1 from scheduled_jobs where organization_id = $1", [A.orgId])).length).toBe(report.scheduled);
-    // a second click in the same time bucket enqueues nothing new
-    expect((await runSchedulerNow(db, adminA, { handlers: handlers(), now: () => NOW })).scheduled).toBe(0);
+    // "Run now" is a manual action and must ALWAYS run, even in the same time bucket as an earlier run (the periodic cron
+    // is what stays once-per-bucket). Handlers are idempotent, so repeating is harmless.
+    expect((await runSchedulerNow(db, adminA, { handlers: handlers(), now: () => NOW })).scheduled).toBe(Object.keys(DEFAULT_SCHEDULE).length);
     const log = (await auditActions(A.orgId, "scheduler.run_now"))[0];
     expect(log.metadata).toMatchObject({ ran: report.ran, skipped: 1 });
   });
@@ -495,5 +515,97 @@ describe("pure helpers", () => {
     expect(presence(env, "Z", "flag")).toMatchObject({ set: false, enabled: false });
     expect(presence(env, "ARKETA_MODE", "flag")).toMatchObject({ enabled: true });
     expect(presence({ ARKETA_MODE: "mock" }, "ARKETA_MODE", "flag")).toMatchObject({ enabled: false });
+  });
+});
+
+describe("server actions: permission gate, field errors and honest messages", () => {
+  let C: TestOrg;
+  let owner: SettingsPrincipal;
+  let admin: SettingsPrincipal;
+  let manager: SettingsPrincipal & { locationIds: string[] };
+  beforeAll(async () => {
+    C = await makeOrg(db);
+    owner = { orgId: C.orgId, userId: C.users.owner, role: "owner" };
+    admin = { orgId: C.orgId, userId: await makeUser(db, C.orgId, "org_admin"), role: "org_admin" };
+    manager = { orgId: C.orgId, userId: C.users.manager, role: "studio_manager", locationIds: [C.locId] };
+  });
+  const as = (p: typeof acting) => { acting = p; };
+  const denied = expect.stringContaining("do not have permission");
+
+  it("settings: server-side validation returns per-field errors; saving reports what changed and the new version", async () => {
+    as(owner);
+    const bad = await settingsActions.saveRetentionAction({ ...validRetention(), weights: { recency: 0.9, cadenceDecline: 0.3, absoluteInactivity: 0.2, cancellations: 0.1 } });
+    expect(bad).toMatchObject({ ok: false, fieldErrors: { "weights.recency": expect.stringContaining("add up to exactly 1") } });
+    const good = await settingsActions.saveRetentionAction(validRetention());
+    expect(good).toMatchObject({ ok: true, message: "Retention settings saved." });
+    expect(good.details?.join(" ")).toMatch(/weights\.recency/);
+    expect(good.details?.join(" ")).toMatch(/version is now 2/);
+    expect(await settingsActions.saveRetentionAction(validRetention())).toMatchObject({ ok: true, message: expect.stringContaining("nothing changed") });
+    const badUrl = await settingsActions.saveBrandingAction({ name: "X", shortName: "X", supportEmail: "a@b.test", scheduleUrl: "http://insecure.test", membershipUrl: "", termsUrl: "", primaryColor: "#112233", accentColor: "#112233", inkColor: "#112233" });
+    expect(badUrl).toMatchObject({ ok: false, fieldErrors: { scheduleUrl: expect.stringContaining("https") } });
+  });
+
+  it("settings: wrong roles get a plain refusal and nothing changes", async () => {
+    for (const who of [manager, null]) {
+      as(who);
+      expect(await settingsActions.saveCostsAction({})).toMatchObject({ ok: false, message: denied });
+      expect(await settingsActions.saveBudgetAction({ budgetCents: 100 })).toMatchObject({ ok: false, message: denied });
+      expect(await settingsActions.setPromotionalSendingAction(true)).toMatchObject({ ok: false, message: denied });
+    }
+    as(admin);
+    expect(await settingsActions.setPromotionalSendingAction(true)).toMatchObject({ ok: false, message: denied }); // owner-only
+    expect((await loadSettings(db, C.orgId)).promotionalSendingEnabled).toBe(false);
+  });
+
+  it("the sending switch tells the owner what it does (and does not) do", async () => {
+    as(owner);
+    const on = await settingsActions.setPromotionalSendingAction(true);
+    expect(on).toMatchObject({ ok: true, message: "Promotional sending is now ON." });
+    expect(on.details?.join(" ")).toMatch(/only affects LIVE providers.*MOCK/);
+    expect(await settingsActions.setPromotionalSendingAction(true)).toMatchObject({ ok: true, message: expect.stringContaining("already on") });
+    expect(await settingsActions.setPromotionalSendingAction(false)).toMatchObject({ ok: true, message: "Promotional sending is now OFF." });
+  });
+
+  it("budget: administrator sets it, an exception needs a budget first and records the approver", async () => {
+    as(admin);
+    expect(await settingsActions.saveBudgetExceptionAction({ exceptionCents: 500 })).toMatchObject({ ok: false, message: expect.stringContaining("Set this month's campaign budget") });
+    expect(await settingsActions.saveBudgetAction({ budgetCents: 25_000 })).toMatchObject({ ok: true, message: expect.stringContaining("$250.00") });
+    expect(await settingsActions.saveBudgetExceptionAction({ exceptionCents: 5_000 })).toMatchObject({ ok: true, message: expect.stringContaining("recorded under your name") });
+    expect(await loadBudgetRow(db, C.orgId, new Date())).toMatchObject({ budgetCents: 25_000, exceptionCents: 5_000, exceptionApprovedBy: { id: admin.userId } });
+    expect(await settingsActions.saveBudgetAction({ budgetCents: -1 })).toMatchObject({ ok: false });
+  });
+
+  it("templates: previews use SAMPLE values, bad variables are reported before saving, versions are created and toggled", async () => {
+    as(owner);
+    const ok = await templateActions.previewTemplateAction({ channel: "sms", body: "Hi {{first_name}}, spots open in {{class_name}}. {{booking_link}}" });
+    expect(ok).toMatchObject({ ok: true, errors: [] });
+    expect(ok.body).toContain("Hi Sample");
+    expect(ok.body).toContain("Reply STOP to opt out.");
+    expect(await templateActions.previewTemplateAction({ channel: "sms", body: "Hi {{nickname}} {{booking_link}}" })).toMatchObject({ ok: false, errors: [expect.stringContaining("{{nickname}}")] });
+    expect(await templateActions.previewTemplateAction({ channel: "email", body: "Hi {{first_name}} {{booking_link}}" })).toMatchObject({ ok: false, errors: [expect.stringContaining("subject")] });
+    expect((await templateActions.previewTemplateAction({ channel: "bogus", body: "x" })).ok).toBe(false);
+
+    const saved = await templateActions.createTemplateVersionAction({ key: "win_back", channel: "sms", body: "We miss you, {{first_name}}! {{booking_link}}" });
+    expect(saved).toMatchObject({ ok: true, message: expect.stringContaining("version 1") });
+    expect(await templateActions.createTemplateVersionAction({ key: "win_back", channel: "sms", body: "Hello {{ghost}} {{booking_link}}" })).toMatchObject({ ok: false, message: expect.stringContaining("{{ghost}}") });
+    const row = (await rows<{ id: string }>("select id from notification_templates where organization_id = $1 and key = 'win_back'", [C.orgId]))[0];
+    expect(await templateActions.setTemplateActiveAction(row.id, false)).toMatchObject({ ok: true, message: "Version deactivated." });
+    expect(await templateActions.setTemplateActiveAction("nope", false)).toMatchObject({ ok: false });
+
+    as(manager);
+    expect(await templateActions.createTemplateVersionAction({ key: "win_back", channel: "sms", body: "We miss you, {{first_name}}! {{booking_link}}" })).toMatchObject({ ok: false, message: denied });
+    expect(await templateActions.previewTemplateAction({ channel: "sms", body: "Hi {{first_name}}" })).toMatchObject({ ok: false, errors: [expect.stringContaining("unavailable")] });
+  });
+
+  it("automations: run-now reports skipped jobs by name; managers cannot run or retry; unknown jobs fail politely", async () => {
+    as(admin);
+    const run = await automationActions.runSchedulerAction();
+    expect(run).toMatchObject({ ok: true, message: expect.stringContaining("Scheduler ran") });
+    expect(run.details?.join(" ")).toMatch(/SKIPPED and did no work.*sync members/);
+    expect(await automationActions.retryJobAction(randomUUID())).toMatchObject({ ok: false, message: "Job not found" });
+    expect(await automationActions.retryJobAction("not-a-uuid")).toMatchObject({ ok: false });
+    as(manager);
+    expect(await automationActions.runSchedulerAction()).toMatchObject({ ok: false, message: denied });
+    expect(await automationActions.retryJobAction(randomUUID())).toMatchObject({ ok: false, message: denied });
   });
 });

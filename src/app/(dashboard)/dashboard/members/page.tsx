@@ -7,6 +7,7 @@ import { Pager } from "@/components/members/pager";
 import { RiskBadge } from "@/components/members/risk-factors";
 import { fmtDate } from "@/components/reports/format";
 import { listMembers, MEMBERSHIP_LABELS, PAGE_SIZE, parseMemberQuery } from "@/modules/reporting/members";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Members" };
 
@@ -38,7 +39,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
         </EmptyState>
       ) : (
         <>
-          <div className={tableClass.wrap}>
+          <ScrollRegion className={tableClass.wrap}>
             <table className={tableClass.table + " min-w-[900px]"}>
               <caption className="sr-only">Members, 50 per page</caption>
               <thead>
@@ -71,7 +72,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           <Pager basePath="/dashboard/members" params={params} page={result.page} pageCount={result.pageCount} total={result.total} pageSize={PAGE_SIZE} />
         </>
       )}

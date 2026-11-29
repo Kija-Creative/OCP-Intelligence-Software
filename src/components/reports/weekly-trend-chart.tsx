@@ -1,6 +1,7 @@
 "use client";
 
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export interface TrendDatum {
   /** ISO local Monday, e.g. 2026-03-09 */
@@ -52,7 +53,7 @@ export function WeeklyTrendChart({ data, caption }: { data: TrendDatum[]; captio
       </figcaption>
       <details>
         <summary className="cursor-pointer font-semibold text-brand underline">Show the data as a table</summary>
-        <div className="mt-2 overflow-x-auto rounded-2xl border border-line bg-card">
+        <ScrollRegion className="mt-2 overflow-x-auto rounded-2xl border border-line bg-card">
           <table className="w-full min-w-[420px] text-left text-[15px]">
             <caption className="sr-only">Weekly reserved and attended occupancy</caption>
             <thead>
@@ -69,7 +70,7 @@ export function WeeklyTrendChart({ data, caption }: { data: TrendDatum[]; captio
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       </details>
     </figure>
   );

@@ -230,25 +230,25 @@ call app.secure_table('staff_adjustments', array['owner','org_admin','studio_man
 
 -- Members read the program catalogue of their own organization.
 create policy member_catalogue on loyalty_programs for select to authenticated
-  using (organization_id = app.actor_member_org());
+  using (organization_id = (select app.actor_member_org()));
 create policy member_catalogue on reward_rules for select to authenticated
-  using (organization_id = app.actor_member_org());
+  using (organization_id = (select app.actor_member_org()));
 create policy member_catalogue on promotions for select to authenticated
-  using (organization_id = app.actor_member_org() and status = 'active');
+  using (organization_id = (select app.actor_member_org()) and status = 'active');
 
 -- Redemptions: staff may insert only as themselves; rows can never be altered.
 alter table reward_redemptions enable row level security;
 revoke all on reward_redemptions from anon, authenticated;
 grant select, insert on reward_redemptions to authenticated;
 create policy redemption_select on reward_redemptions for select to authenticated
-  using (app.is_staff(organization_id) or member_id = app.actor_member_id());
+  using (organization_id in (select app.staff_orgs(array['owner','org_admin','studio_manager','front_desk','analyst'])) or member_id = (select app.actor_member_id()));
 create policy redemption_insert on reward_redemptions for insert to authenticated
-  with check (app.has_role(organization_id, array['owner','org_admin','studio_manager','front_desk'])
-              and staff_user_id = app.actor_user_id()
-              and app.can_access_location(organization_id, location_id));
+  with check (organization_id in (select app.staff_orgs(array['owner','org_admin','studio_manager','front_desk']))
+              and staff_user_id = (select app.actor_user_id())
+              and location_id in (select app.staff_location_ids()));
 
 -- Manual staff corrections post compensating ledger entries (still append-only).
 create policy ledger_staff_adjust on loyalty_ledger for insert to authenticated
   with check (entry_type in ('adjustment', 'reversal')
-              and app.has_role(organization_id, array['owner','org_admin','studio_manager']));
+              and organization_id in (select app.staff_orgs(array['owner','org_admin','studio_manager'])));
 grant insert on loyalty_ledger to authenticated;

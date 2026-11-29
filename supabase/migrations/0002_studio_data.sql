@@ -200,8 +200,8 @@ call app.secure_table('purchase_records', member_col => 'member_id');
 
 -- Members need the public class catalogue for recommendations and booking links.
 create policy member_catalogue on classes for select to authenticated
-  using (organization_id = app.actor_member_org());
+  using (organization_id = (select app.actor_member_org()));
 create policy member_catalogue on class_types for select to authenticated
-  using (organization_id = app.actor_member_org());
+  using (organization_id = (select app.actor_member_org()));
 create policy member_catalogue on instructors for select to authenticated
-  using (organization_id = app.actor_member_org());
+  using (organization_id = (select app.actor_member_org()));

@@ -7,6 +7,7 @@ import {
   DEFAULT_BRANDING, DEFAULT_COST_CONFIG, DEFAULT_MESSAGING_CONFIG, DEFAULT_OCCUPANCY_CONFIG, DEFAULT_RETENTION_CONFIG,
 } from "@/config/defaults";
 import { enrollMember } from "@/modules/loyalty/service";
+import { DEFAULT_TEMPLATES } from "@/modules/notifications/templates";
 
 /**
  * Repeatable synthetic dataset for three fictional OCP demo studios.
@@ -120,7 +121,8 @@ export async function seedDemoData(db: Database, opts: SeedOptions): Promise<See
     await tx.query(
       `insert into organization_settings (organization_id, timezone, branding, retention_config, occupancy_config, messaging_config, cost_config)
        values ($1,$2,$3::jsonb,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb)`,
-      [orgId, tz, JSON.stringify(DEFAULT_BRANDING), JSON.stringify(DEFAULT_RETENTION_CONFIG),
+      [orgId, tz, JSON.stringify({ ...DEFAULT_BRANDING, name: "Oak Cliff Pilates", // DEMO placeholder on the brand's own domain: replace with the verified Arketa schedule URL in Settings
+          scheduleUrl: "https://www.oakcliffpilates.com/", membershipUrl: "https://www.oakcliffpilates.com/" }), JSON.stringify(DEFAULT_RETENTION_CONFIG),
         JSON.stringify(DEFAULT_OCCUPANCY_CONFIG), JSON.stringify(DEFAULT_MESSAGING_CONFIG), JSON.stringify(DEFAULT_COST_CONFIG)]);
 
     // ----------------------------------------------------------------- locations & rooms
@@ -399,6 +401,10 @@ async function seedLoyaltyProgram(tx: Queryable, orgId: string) {
 }
 
 async function seedConnectionsAndTemplates(tx: Queryable, orgId: string, now: Date) {
+  for (const t of DEFAULT_TEMPLATES)
+    await tx.query(
+      `insert into notification_templates (organization_id, key, channel, kind, version, name, subject, body) values ($1,$2,$3,$4,1,$5,$6,$7)`,
+      [orgId, t.key, t.channel, t.kind, t.name, t.subject ?? null, t.body]);
   for (const provider of ["arketa", "csv", "resend", "twilio", "apple_wallet", "google_wallet"]) {
     await tx.query(
       `insert into integration_connections (organization_id, provider, mode, status, last_health_at, health)

@@ -22,5 +22,5 @@ call app.secure_table('membership_snapshots', '{}', array['owner','org_admin','s
 grant insert, update on communication_preferences to authenticated;
 drop policy if exists member_manage_own on communication_preferences;
 create policy member_manage_own on communication_preferences for all to authenticated
-  using (member_id = app.actor_member_id())
-  with check (member_id = app.actor_member_id() and organization_id = app.actor_member_org());
+  using (member_id = (select app.actor_member_id()))
+  with check (member_id = (select app.actor_member_id()) and organization_id = (select app.actor_member_org()));

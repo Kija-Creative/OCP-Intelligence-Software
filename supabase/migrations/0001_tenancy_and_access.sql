@@ -165,6 +165,22 @@ $$ select exists (
    ) $$;
 
 -- plpgsql (not sql) so the body is resolved lazily: `members` is created in 0002.
+-- Set-returning helpers for RLS. Policies MUST use these in uncorrelated subqueries
+--   organization_id in (select app.staff_orgs(...))
+-- so Postgres evaluates them once per statement and probes a hash, instead of calling a function
+-- (and running a subquery) for every row. Per-row function policies made a 17k-row scan unusable.
+create or replace function app.staff_orgs(roles text[]) returns setof uuid
+language sql stable security definer set search_path = public, app as
+$$ select m.organization_id from organization_memberships m
+   where m.user_id = app.actor_user_id() and m.is_active and m.role = any (roles) $$;
+
+create or replace function app.staff_location_ids() returns setof uuid
+language sql stable security definer set search_path = public, app as
+$$ select l.id from locations l
+   join organization_memberships m on m.organization_id = l.organization_id
+   where m.user_id = app.actor_user_id() and m.is_active
+     and (m.role in ('owner', 'org_admin', 'analyst') or l.id = any (m.location_ids)) $$;
+
 create or replace function app.actor_member_org() returns uuid
 language plpgsql stable security definer set search_path = public, app as
 $$ declare org uuid;
@@ -192,12 +208,12 @@ begin
   execute format('alter table %I enable row level security', tbl);
   execute format('revoke all on %I from anon, authenticated', tbl);
 
-  read_expr := format('app.has_role(organization_id, %L::text[])', read_roles);
+  read_expr := format('organization_id in (select app.staff_orgs(%L::text[]))', read_roles);
   if location_col is not null then
-    read_expr := format('(%s and app.can_access_location(organization_id, %I))', read_expr, location_col);
+    read_expr := format('(%s and %I in (select app.staff_location_ids()))', read_expr, location_col);
   end if;
   if member_col is not null then
-    read_expr := format('(%s or %I = app.actor_member_id())', read_expr, member_col);
+    read_expr := format('(%s or %I = (select app.actor_member_id()))', read_expr, member_col);
   end if;
 
   execute format('drop policy if exists staff_select on %I', tbl);
@@ -208,8 +224,8 @@ begin
     execute format('drop policy if exists staff_write on %I', tbl);
     execute format(
       'create policy staff_write on %I for all to authenticated
-         using (app.has_role(organization_id, %L::text[]))
-         with check (app.has_role(organization_id, %L::text[]))', tbl, write_roles, write_roles);
+         using (organization_id in (select app.staff_orgs(%L::text[])))
+         with check (organization_id in (select app.staff_orgs(%L::text[])))', tbl, write_roles, write_roles);
     execute format('grant insert, update, delete on %I to authenticated', tbl);
   end if;
 end
@@ -222,28 +238,28 @@ alter table organizations enable row level security;
 revoke all on organizations from anon, authenticated;
 grant select, update on organizations to authenticated;
 create policy org_select on organizations for select to authenticated
-  using (app.is_staff(id) or id = app.actor_member_org());
+  using (id in (select app.staff_orgs(array['owner','org_admin','studio_manager','front_desk','analyst'])) or id = (select app.actor_member_org()));
 create policy org_update on organizations for update to authenticated
-  using (app.has_role(id, array['owner','org_admin']))
-  with check (app.has_role(id, array['owner','org_admin']));
+  using (id in (select app.staff_orgs(array['owner','org_admin'])))
+  with check (id in (select app.staff_orgs(array['owner','org_admin'])));
 
 call app.secure_table('organization_settings', array['owner','org_admin'],
   array['owner','org_admin','studio_manager','front_desk','analyst']);
 -- Members may read brand/timezone of their own studio's organization.
 create policy member_select on organization_settings for select to authenticated
-  using (organization_id = app.actor_member_org());
+  using (organization_id = (select app.actor_member_org()));
 
 alter table locations enable row level security;
 revoke all on locations from anon, authenticated;
 grant select on locations to authenticated;
 grant insert, update, delete on locations to authenticated;
 create policy location_staff_select on locations for select to authenticated
-  using (app.is_staff(organization_id) and app.can_access_location(organization_id, id));
+  using (organization_id in (select app.staff_orgs(array['owner','org_admin','studio_manager','front_desk','analyst'])) and id in (select app.staff_location_ids()));
 create policy location_member_select on locations for select to authenticated
-  using (organization_id = app.actor_member_org());
+  using (organization_id = (select app.actor_member_org()));
 create policy location_admin_write on locations for all to authenticated
-  using (app.has_role(organization_id, array['owner','org_admin']))
-  with check (app.has_role(organization_id, array['owner','org_admin']));
+  using (organization_id in (select app.staff_orgs(array['owner','org_admin'])))
+  with check (organization_id in (select app.staff_orgs(array['owner','org_admin'])));
 
 alter table staff_roles enable row level security;
 revoke all on staff_roles from anon, authenticated;
@@ -254,11 +270,11 @@ alter table staff_users enable row level security;
 revoke all on staff_users from anon, authenticated;
 grant select, update on staff_users to authenticated;
 create policy staff_user_select on staff_users for select to authenticated
-  using (id = app.actor_user_id()
+  using (id = (select app.actor_user_id())
          or exists (select 1 from organization_memberships m
-                    where m.user_id = staff_users.id and app.is_staff(m.organization_id)));
+                    where m.user_id = staff_users.id and m.organization_id in (select app.staff_orgs(array['owner','org_admin','studio_manager','front_desk','analyst']))));
 create policy staff_user_update_self on staff_users for update to authenticated
-  using (id = app.actor_user_id()) with check (id = app.actor_user_id());
+  using (id = (select app.actor_user_id())) with check (id = (select app.actor_user_id()));
 
 call app.secure_table('organization_memberships', array['owner','org_admin']);
 
@@ -266,9 +282,9 @@ alter table audit_logs enable row level security;
 revoke all on audit_logs from anon, authenticated;
 grant select, insert on audit_logs to authenticated;
 create policy audit_select on audit_logs for select to authenticated
-  using (app.has_role(organization_id, array['owner','org_admin','analyst']));
+  using (organization_id in (select app.staff_orgs(array['owner','org_admin','analyst'])));
 create policy audit_insert on audit_logs for insert to authenticated
-  with check (app.is_staff(organization_id) and actor_user_id = app.actor_user_id());
+  with check (organization_id in (select app.staff_orgs(array['owner','org_admin','studio_manager','front_desk','analyst'])) and actor_user_id = (select app.actor_user_id()));
 
 insert into staff_roles (role, rank, description, permissions) values
   ('owner', 100, 'Owner: full control incl. organization settings and billing',

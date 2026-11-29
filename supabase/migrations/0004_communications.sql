@@ -173,5 +173,5 @@ call app.secure_table('communication_preferences', array['owner','org_admin','st
 -- Members manage only their own consent, and only for their own organization.
 grant insert, update on communication_preferences to authenticated;
 create policy member_manage_own on communication_preferences for all to authenticated
-  using (member_id = app.actor_member_id())
-  with check (member_id = app.actor_member_id() and organization_id = app.actor_member_org());
+  using (member_id = (select app.actor_member_id()))
+  with check (member_id = (select app.actor_member_id()) and organization_id = (select app.actor_member_org()));

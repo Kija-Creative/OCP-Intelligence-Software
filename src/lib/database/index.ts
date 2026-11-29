@@ -19,7 +19,7 @@ export function getDb(): Promise<Database> {
     g.__ocpDb = (async () => {
       const env = getEnv();
       if (env.DATABASE_URL) return openPg(env.DATABASE_URL);
-      const dir = process.env.PGLITE_DATA_DIR ?? (env.appEnv === "development" ? path.join(process.cwd(), ".pglite") : undefined);
+      const dir = process.env.PGLITE_DATA_DIR ?? (env.appEnv === "development" ? path.join(/* turbopackIgnore: true */ process.cwd(), ".pglite") : undefined);
       const db = await openPglite(dir);
       await migrate(db);
       return db;

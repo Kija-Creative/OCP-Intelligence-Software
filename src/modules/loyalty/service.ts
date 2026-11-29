@@ -455,8 +455,10 @@ export async function processPendingAttendance(
   input: { organizationId: string; limit?: number; now?: Date },
 ): Promise<BatchResult> {
   const limit = input.limit ?? 500;
-  const pending = await db.query<{ id: string; updated_at: Date }>(
-    `select ae.id, ae.updated_at
+  // updated_at is carried as TEXT: a JS Date would truncate Postgres' microseconds and make
+  // every evaluation look stale on the next run.
+  const pending = await db.query<{ id: string; version: string }>(
+    `select ae.id, ae.updated_at::text as version
        from attendance_events ae
        join loyalty_accounts la on la.member_id = ae.member_id and la.organization_id = ae.organization_id
        join loyalty_programs lp on lp.id = la.program_id and lp.status = 'active'
@@ -473,11 +475,11 @@ export async function processPendingAttendance(
       const res = await processAttendanceEvent(tx, { organizationId: input.organizationId, attendanceEventId: row.id, now: input.now });
       await tx.query(
         `insert into loyalty_event_evaluations (organization_id, attendance_event_id, outcome, reasons, event_version)
-         values ($1, $2, $3, $4::text[], $5)
+         values ($1, $2, $3, $4::text[], $5::timestamptz)
          on conflict (attendance_event_id) do update
            set outcome = excluded.outcome, reasons = excluded.reasons,
                event_version = excluded.event_version, evaluated_at = now()`,
-        [input.organizationId, row.id, res.status, res.status === "ineligible" ? res.reasons : [], row.updated_at.toISOString()],
+        [input.organizationId, row.id, res.status, res.status === "ineligible" ? res.reasons : [], row.version],
       );
       return res;
     });
@@ -743,8 +745,13 @@ export async function redeemReward(
           returning id, fulfillment_cost_cents, reward_rule_id, member_id`,
         [ref.id, input.organizationId, now.toISOString()]);
       if (upd.rows.length === 0) {
-        const why = p.status === "redeemed" ? "already_redeemed" : p.status === "voided" ? "voided"
-          : p.status === "expired" || (p.expires_at && p.expires_at <= now) ? "expired" : "forbidden";
+        // Classify from a FRESH read: `p` was read before a concurrent winner may have committed,
+        // so its status can be stale (the loser's UPDATE waited on the winner's row lock).
+        const { rows: cur } = await tx.query<{ status: string; expires_at: Date | null }>(
+          "select status, expires_at from issued_rewards where id = $1 and organization_id = $2", [ref.id, input.organizationId]);
+        const c = cur[0] ?? p;
+        const why = c.status === "redeemed" ? "already_redeemed" : c.status === "voided" ? "voided"
+          : c.status === "expired" || (c.expires_at && c.expires_at <= now) ? "expired" : "forbidden";
         return { ok: false, error: why };
       }
       const row = upd.rows[0];

@@ -5,17 +5,13 @@
 -- The migration runner applies this file only for non-Supabase targets
 -- (embedded PGlite demo database, local Postgres, CI Postgres).
 
+-- Roles are cluster-global, so concurrent database setups can race to create them.
+-- Each creation tolerates "already exists" from either the catalog check or the race.
 do $$
 begin
-  if not exists (select 1 from pg_roles where rolname = 'anon') then
-    create role anon nologin;
-  end if;
-  if not exists (select 1 from pg_roles where rolname = 'authenticated') then
-    create role authenticated nologin;
-  end if;
-  if not exists (select 1 from pg_roles where rolname = 'service_role') then
-    create role service_role nologin bypassrls;
-  end if;
+  begin create role anon nologin; exception when duplicate_object or unique_violation then null; end;
+  begin create role authenticated nologin; exception when duplicate_object or unique_violation then null; end;
+  begin create role service_role nologin bypassrls; exception when duplicate_object or unique_violation then null; end;
 end
 $$;
 

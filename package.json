@@ -6,7 +6,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:pg": "TEST_DATABASE_URL=${TEST_DATABASE_URL:?set TEST_DATABASE_URL to a throwaway Postgres} vitest run",
+    "test:e2e": "playwright test --trace off",
+    "db:migrate": "tsx --conditions=react-server scripts/db-migrate.ts",
+    "db:seed": "tsx --conditions=react-server scripts/db-seed.ts",
+    "db:reset": "tsx --conditions=react-server scripts/db-reset.ts",
+    "job:run": "tsx --conditions=react-server scripts/run-jobs.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

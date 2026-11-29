@@ -236,3 +236,35 @@ export async function upcomingClasses(
     historicalFillPct: r.hist, recentCancellations: r.recent_cancels, status: r.status, bookingUrl: r.booking_url,
   }));
 }
+
+/**
+ * Point-in-time occupancy snapshots, idempotent per hour: reserved occupancy for classes in
+ * the next 48 h, attended occupancy for classes that finished in the last 24 h. Snapshots let
+ * the dashboard show how a class filled over time and how cancellation trends evolved.
+ */
+export async function snapshotOccupancy(db: Queryable, input: { organizationId: string; now: Date }): Promise<{ reserved: number; attended: number }> {
+  const bucket = new Date(Math.floor(input.now.getTime() / 3_600_000) * 3_600_000).toISOString();
+  const common = `from classes c
+      left join lateral (select count(*) filter (where r.status = 'confirmed') as confirmed,
+                                count(*) filter (where r.status = 'waitlisted') as waitlisted,
+                                count(*) filter (where r.status in ('canceled', 'late_canceled')) as canceled
+                           from reservations r where r.class_id = c.id) x on true`;
+  const reserved = await db.query(
+    `insert into class_occupancy_snapshots (organization_id, class_id, location_id, kind, snapshot_at, bookable_capacity, confirmed, waitlisted, canceled, fill_pct, hours_before_start)
+     select c.organization_id, c.id, c.location_id, 'reserved', $2::timestamptz, c.bookable_capacity, x.confirmed, x.waitlisted, x.canceled,
+            round(100.0 * x.confirmed / nullif(c.bookable_capacity, 0), 2), round(extract(epoch from (c.starts_at - $3::timestamptz)) / 3600.0, 2)
+       ${common}
+      where c.organization_id = $1 and c.status = 'scheduled' and c.starts_at >= $3 and c.starts_at < $3::timestamptz + interval '48 hours'
+        and c.bookable_capacity > 0
+     on conflict (class_id, kind, snapshot_at) do nothing`, [input.organizationId, bucket, input.now.toISOString()]);
+  const attended = await db.query(
+    `insert into class_occupancy_snapshots (organization_id, class_id, location_id, kind, snapshot_at, bookable_capacity, confirmed, waitlisted, canceled, fill_pct, hours_before_start)
+     select c.organization_id, c.id, c.location_id, 'attended', $2::timestamptz, c.bookable_capacity,
+            (select count(*) from attendance_events a where a.class_id = c.id and a.status = 'checked_in')::int, x.waitlisted, x.canceled,
+            round(100.0 * (select count(*) from attendance_events a where a.class_id = c.id and a.status = 'checked_in') / nullif(c.bookable_capacity, 0), 2), 0
+       ${common}
+      where c.organization_id = $1 and c.status <> 'canceled' and c.starts_at < $3 and c.starts_at >= $3::timestamptz - interval '24 hours'
+        and c.bookable_capacity > 0
+     on conflict (class_id, kind, snapshot_at) do nothing`, [input.organizationId, bucket, input.now.toISOString()]);
+  return { reserved: reserved.rowCount, attended: attended.rowCount };
+}

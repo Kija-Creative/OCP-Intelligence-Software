@@ -23,10 +23,13 @@ export function redact(value: unknown, depth = 0): unknown {
 }
 
 /** Removes bearer tokens and long opaque secrets that slipped into free text. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function scrubString(s: string): string {
   return s
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, "Bearer [redacted]")
-    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, "[redacted-token]");
+    // UUIDs are identifiers we WANT in logs (correlation); other long opaque strings look like secrets.
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, (m) => (UUID.test(m) ? m : "[redacted-token]"));
 }
 
 export interface Logger {

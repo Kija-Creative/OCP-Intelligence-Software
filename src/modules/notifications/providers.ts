@@ -60,7 +60,15 @@ export interface ProviderSet {
   wallet: MessageProvider;
 }
 
-export function createMockProviders(): ProviderSet & { all: MockProvider[] } {
+export interface MockProviderSet extends ProviderSet {
+  email: MockProvider;
+  sms: MockProvider;
+  in_app: MockProvider;
+  wallet: MockProvider;
+  all: MockProvider[];
+}
+
+export function createMockProviders(): MockProviderSet {
   const email = new MockProvider("mock-email", "email");
   const sms = new MockProvider("mock-sms", "sms");
   const in_app = new MockProvider("mock-in-app", "in_app");

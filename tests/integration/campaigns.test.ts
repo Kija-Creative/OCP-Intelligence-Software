@@ -201,7 +201,7 @@ describe("class rules", () => {
     const providers = createMockProviders();
     const res = await processCampaignQueue(db, { organizationId: org.orgId, now: NOW, providers });
     expect(res.dispatched).toEqual({ suppressed: 1 });
-    expect(providers.email.sent ?? []).toEqual([]);
+    expect(providers.email.sent).toEqual([]);
     expect((await one<{ suppression_reason: string }>("select suppression_reason from notifications where member_id=$1", [m])).suppression_reason).toMatch(/class_full|target_reached/);
   });
 
@@ -236,7 +236,7 @@ describe("delivery safety", () => {
     const res = await processCampaignQueue(db, { organizationId: t.org.orgId, now: NOW, providers });
     expect(res.dispatched).toEqual({ sent: 1 });
     expect(res.completedCampaigns).toBe(1);
-    const msg = providers.email.sent as unknown as { body: string; subject: string; to: string }[];
+    const msg = providers.email.sent;
     expect(msg).toHaveLength(1);
     expect(msg[0].body).toMatch(/https:\/\/www\.oakcliffpilates\.com\/schedule\?utm_source=ocp-intelligence/);
     expect(msg[0].body).toMatch(/utm_campaign=/);

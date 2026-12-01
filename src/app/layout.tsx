@@ -10,6 +10,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/**
+ * Vercel function time limit for every page. A demonstration deployment (no Supabase) seeds its in-memory database on the
+ * first request (~30-35 s); Vercel's default of 10 s on a Hobby project would end that request with a 504. 60 s is the
+ * ceiling on every plan, and costs nothing when requests are fast.
+ */
+export const maxDuration = 60;
+
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1b3a2f" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

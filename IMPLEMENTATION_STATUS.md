@@ -82,7 +82,8 @@ Phase E (unblocked, needs no credentials): intro-offer conversion tracking → r
 3. Provide: Supabase project, Vercel access, Arketa API key + partner ID (read-only use only), Apple/Google Wallet credentials, Resend and Twilio accounts.
 4. Decide, and enable only deliberately: `MESSAGING_ENABLED` and the per-organization **promotional sending** switch (default off). No real message has been or will be sent before an administrator enables them.
 5. Approve production activation using `docs/ACTIVATION.md`.
-6. **Provide the OCP logo file** (SVG or transparent PNG, 400 px+ wide; plus Apple Wallet PNG artwork and a favicon if wanted).
+6. **Vercel deployment (not done):** the deployment token was not provided, so nothing is deployed. The repo is ready (`DEPLOYMENT.md` §3, "Quickest preview"): import it into Vercel yourself, or add a Vercel token in the environment's settings and ask again. A 5-minute cron needs a Pro team.
+7. **Provide the OCP logo file** (SVG or transparent PNG, 400 px+ wide; plus Apple Wallet PNG artwork and a favicon if wanted).
 
 ## Behaviours worth knowing when continuing
 * "Run scheduler now" (Settings, and the demo tools page) **forces** a fresh run of every recurring job even within the same 15-minute bucket (`scheduleRecurringJobs(..., { force: true })`); the periodic tick stays once-per-bucket and idempotent.

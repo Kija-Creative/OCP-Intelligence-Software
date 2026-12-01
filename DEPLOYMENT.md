@@ -36,6 +36,23 @@ Not yet done: branch protection, Vercel project linking, and any deployment.
 4. **Long jobs:** the endpoint processes a bounded batch per invocation using a durable lease-based queue. If volume outgrows that, run `npm run job:run` as a worker (any long-lived host) against the same database; no code change.
 5. Demonstration preview deployments without Supabase use the in-memory PGlite database: single instance, data resets on cold start and the first request takes ~30 s to seed. Fine for design review, not for shared demos: use a Supabase preview project for those.
 
+### Quickest preview: demonstration mode, no Supabase
+For design review only (synthetic data, mock providers, resets on cold start).
+1. Vercel → Add New → Project → import `Kija-Creative/OCP-Intelligence-Software` (Vercel's GitHub app needs access to that repository). Framework Next.js, defaults for build and output. Node 22 is pinned in `package.json`.
+2. Environment variables (Preview, and Production if you want the main domain to be a demo too):
+
+| Variable | Value |
+|---|---|
+| `DEMO_MODE` | `true` (a production build only offers demo sign-in with this) |
+| `APP_ENCRYPTION_KEY` | generate your own: `openssl rand -base64 48` |
+| `CRON_SECRET` | generate your own: `openssl rand -hex 32` |
+| `NEXT_PUBLIC_APP_URL` | the deployment's `https://` URL (set after the first deploy, then redeploy) |
+
+Do **not** set `DATABASE_URL` or any Supabase variable (they switch the app to real auth and a real database), `MESSAGING_ENABLED`, or any `LIVE_*` flag.
+3. **Keep Deployment Protection on** (Vercel Authentication). Demo sign-in has no password: anyone who can open the URL becomes "Demo Owner" of the synthetic data.
+4. **Plan check:** `vercel.json` schedules the scheduler every 5 minutes. A Hobby project rejects that and the deployment fails; use a Pro team, or change the schedule to once a day.
+5. The first request seeds the demo database (~30 to 35 s). Pages are allowed 60 s (`maxDuration` in `src/app/layout.tsx`); each new serverless instance seeds its own copy, so state is per instance.
+
 ## 4. Verify after deploy (do not skip)
 Sign-in; `/api/health` (database + mode flags); dashboard renders with real figures; member portal via a secure link; API routes; `GET /api/cron/tick` → 401 without the secret and 200 with it; mock communications reach `notifications`; mobile layout; build time. Record results in `IMPLEMENTATION_STATUS.md`.
 

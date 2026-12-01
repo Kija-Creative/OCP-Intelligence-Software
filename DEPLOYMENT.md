@@ -13,12 +13,12 @@
 Never set `DEMO_MODE` or `ALLOW_DEMO_RESET` on production.
 
 ## 1. Repository
-No `ocp-intelligence` repository existed under the Kija Creative GitHub organization and this build session could not create one. A complete local git history is included. To publish:
+The source is in `https://github.com/Kija-Creative/OCP-Intelligence-Software` (branch `main`, full history).
 ```bash
-gh repo create Kija-Creative/ocp-intelligence --private --source=. --remote=origin   # verify org access first
-git push -u origin main
+git clone https://github.com/Kija-Creative/OCP-Intelligence-Software.git
 # then protect main: require PR review + the CI checks in .github/workflows/ci.yml (needs admin rights)
 ```
+Not yet done: branch protection, Vercel project linking, and any deployment.
 
 ## 2. Supabase (non-production first)
 1. Create a project (US region). Enable **PITR/daily backups** on production (Pro plan).

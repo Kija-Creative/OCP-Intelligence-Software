@@ -7,7 +7,7 @@ OCP Intelligence is a **complete, tested demonstration build** of Phases A–D p
 
 * No Arketa account or API key: the adapter is implemented and tested against fixtures, but **every Arketa field mapping is UNVERIFIED** (arketa.com was blocked from the build environment, so the OpenAPI spec and docs were never read). Nothing has been guessed; the adapter refuses to run an unverified mapping.
 * No Supabase project, Vercel project, Resend, Twilio, Apple Wallet or Google Wallet credentials. Those code paths are tested with doubles and locally generated certificates/keys only.
-* The GitHub repository `Kija-Creative/ocp-intelligence` does not exist and could not be created from here. Git history is local only; nothing was pushed.
+* The source lives in the GitHub repository `Kija-Creative/OCP-Intelligence-Software` (branch `main`, full history). Nothing has been deployed from it.
 
 ## Last verified state
 | Gate | Result |
@@ -71,7 +71,6 @@ Phase E (unblocked, needs no credentials): intro-offer conversion tracking → r
 |---|---|
 | Arketa OpenAPI/docs/MCP | `arketa.com` and `help.arketa.com` not reachable from the build environment |
 | Reference repositories | not inspected (not reachable) |
-| GitHub repo `Kija-Creative/ocp-intelligence` | does not exist; this environment cannot create it |
 | Supabase, Vercel | no project or access |
 | Apple / Google Wallet | no certificates or issuer account (passes are never presented as functional without them) |
 | Resend, Twilio | no accounts (Twilio also needs A2P 10DLC registration before US SMS) |
@@ -79,7 +78,7 @@ Phase E (unblocked, needs no credentials): intro-offer conversion tracking → r
 
 ## Required owner actions
 1. Allow `arketa.com` and `help.arketa.com` for the build environment, or supply the OpenAPI JSON, so mappings can be verified.
-2. Create the private repository `Kija-Creative/ocp-intelligence` and add the remote (`DEPLOYMENT.md`), then push.
+2. In the GitHub repository, protect `main` (require PR review and the CI checks in `.github/workflows/ci.yml`); this needs admin rights (`DEPLOYMENT.md` §1).
 3. Provide: Supabase project, Vercel access, Arketa API key + partner ID (read-only use only), Apple/Google Wallet credentials, Resend and Twilio accounts.
 4. Decide, and enable only deliberately: `MESSAGING_ENABLED` and the per-organization **promotional sending** switch (default off). No real message has been or will be sent before an administrator enables them.
 5. Approve production activation using `docs/ACTIVATION.md`.

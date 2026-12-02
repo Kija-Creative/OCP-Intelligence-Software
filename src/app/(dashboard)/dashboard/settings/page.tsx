@@ -60,10 +60,10 @@ export default async function SettingsPage() {
           </Card>
 
           <Card title={<span id="occupancy">Occupancy</span>}>
-            <p className="mb-4 text-[15px] text-muted">Controls which classes count as quiet and how many members may be invited. Auto-drafted campaigns only ever wait for approval; they are never sent automatically.</p>
+            <p className="mb-4 text-[15px] text-muted">Controls which classes count as quiet and how many members may be invited. Auto-drafted campaigns wait for approval. The one exception is freed-spot offers, which are sent without waiting only if you switch that on below.</p>
             <OccupancyForm defaults={{
               lowOccupancyThreshold: o.lowOccupancyThreshold, targetOccupancy: o.targetOccupancy, evaluateHoursBefore: [...o.evaluateHoursBefore], minNoticeHours: o.minNoticeHours,
-              minOpenSpots: o.minOpenSpots, maxRecipientsPerClass: o.maxRecipientsPerClass, bonusMultiplier: o.bonusMultiplier,
+              minOpenSpots: o.minOpenSpots, maxRecipientsPerClass: o.maxRecipientsPerClass, bonusMultiplier: o.bonusMultiplier, freedSpot: { ...o.freedSpot },
             }} />
           </Card>
 

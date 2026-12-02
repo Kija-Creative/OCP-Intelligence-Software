@@ -111,6 +111,10 @@ export interface ClassFacts {
   bookingUrl: string | null;
   scheduleUrl: string | null;
   reservedMemberIds: Set<string>;
+  /** Waitlisted reservations: waitlisted members get a freed spot first. */
+  waitlisted: number;
+  /** Members whose reservation for this class was canceled (late or not). */
+  canceledMemberIds: Set<string>;
 }
 
 /** Live facts for one class, read fresh (used at build time and again just before each send). */
@@ -127,11 +131,14 @@ export async function loadClassFacts(q: Queryable, organizationId: string, class
       where c.id = $1 and c.organization_id = $2`, [classId, organizationId]);
   const r = rows[0];
   if (!r) return null;
-  const res = await q.query<{ member_id: string }>(
-    "select member_id from reservations where class_id = $1 and status in ('confirmed', 'waitlisted')", [classId]);
+  const res = await q.query<{ member_id: string; status: string }>(
+    "select member_id, status from reservations where class_id = $1 and status in ('confirmed', 'waitlisted', 'canceled', 'late_canceled')", [classId]);
+  const held = res.rows.filter((x) => x.status === "confirmed" || x.status === "waitlisted");
   return {
     classId: r.id, locationId: r.location_id, locationName: r.location_name, className: r.class_name ?? "class", instructorId: r.instructor_id,
     instructorName: r.instructor_name, startsAt: r.starts_at, status: r.status, bookable: r.bookable, confirmed: r.confirmed,
-    bookingUrl: r.booking_url, scheduleUrl: r.schedule_url, reservedMemberIds: new Set(res.rows.map((x) => x.member_id)),
+    bookingUrl: r.booking_url, scheduleUrl: r.schedule_url, reservedMemberIds: new Set(held.map((x) => x.member_id)),
+    waitlisted: held.filter((x) => x.status === "waitlisted").length,
+    canceledMemberIds: new Set(res.rows.filter((x) => x.status === "canceled" || x.status === "late_canceled").map((x) => x.member_id)),
   };
 }

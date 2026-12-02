@@ -32,6 +32,7 @@ The sandbox's network policy blocked `arketa.com` and `help.arketa.com` (proxy 4
 | membership & pricing, class credits remaining | ? | **UNVERIFIED** |
 | booking eligibility / cancellation status | ? | **UNVERIFIED** |
 | referral information | ? | **UNVERIFIED** |
+| reservation `late_canceled` flag and/or cancellation time (needed to detect freed spots) | ? | **UNVERIFIED** (without either, no freed-spot offer can be drafted) |
 | cursor pagination parameter names | ? | **UNVERIFIED** (default = single page) |
 | per-class vs global reservation listing | ? | **UNVERIFIED** (both supported: `perClass` + `{classId}` route placeholder) |
 

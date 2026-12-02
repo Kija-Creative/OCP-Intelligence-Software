@@ -189,6 +189,8 @@ export interface RecipientRow {
   daysSinceLast: number | null;
   risk: string | null;
   matchScore: number | null;
+  /** Freed-spot offers: 1 = invited first; later waves are invited only if the spot is still open. */
+  wave: number | null;
   suggestedClass: { id: string; label: string } | null;
 }
 
@@ -221,7 +223,7 @@ export async function loadRecipients(
         displayName: opts.showNames ? `${r.first_name} ${r.last_name.slice(0, 1)}.` : `Member ····${r.member_id.slice(-4)}`,
         status: r.status, exclusionReason: r.exclusion_reason, channel: typeof e.channel === "string" ? e.channel : null,
         signals: Array.isArray(e.signals) ? (e.signals as unknown[]).filter((s): s is string => typeof s === "string") : [],
-        relevance: num("relevance"), daysSinceLast: num("days_since_last"), risk: typeof e.risk === "string" ? e.risk : null, matchScore: num("match_score"),
+        relevance: num("relevance"), daysSinceLast: num("days_since_last"), risk: typeof e.risk === "string" ? e.risk : null, matchScore: num("match_score"), wave: num("wave"),
         suggestedClass: r.class_id ? { id: r.class_id, label: `${r.class_name ?? "Class"} · ${r.location_name ?? ""} · ${r.starts_at ? formatLocal(r.starts_at, opts.tz) : ""}`.replace(/ · $/, "") } : null,
       };
     }),

@@ -66,6 +66,11 @@ export const DEFAULT_TEMPLATES: { key: string; channel: Channel; kind: "promotio
   },
   {
     key: "last_minute_vacancy", channel: "sms", kind: "promotional", name: "Last-minute opening (SMS)",
-    body: "A spot just opened in {{class_name}} at {{studio_name}} today at {{class_time}}. {{booking_link}}",
+    body: "{{first_name}}, a spot just opened in {{class_name}} at {{studio_name}}, {{class_day}} {{class_time}}. Fill it and earn {{bonus_text}}: {{booking_link}}",
+  },
+  {
+    key: "last_minute_vacancy", channel: "email", kind: "promotional", name: "Last-minute opening (email)",
+    subject: "A spot just opened in {{class_name}} {{class_day}}",
+    body: "Hi {{first_name}}, a spot just opened in {{instructor_name}}'s {{class_name}} at {{studio_name}} ({{class_day}}, {{class_time}}). Book it and attend to earn {{bonus_text}}. {{booking_link}}",
   },
 ];

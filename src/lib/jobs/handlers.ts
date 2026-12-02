@@ -2,7 +2,7 @@ import { SYSTEM } from "@/lib/database/actor";
 import { audit } from "@/lib/audit";
 import { findLedgerDrift, enrollReservationInPromotions, processPendingAttendance } from "@/modules/loyalty/service";
 import { evaluateMemberRisk } from "@/modules/retention/service";
-import { evaluateQuietClasses, evaluateWinBack, processCampaignQueue, recoverStuckNotifications } from "@/modules/campaigns/service";
+import { evaluateFreedSpots, evaluateQuietClasses, evaluateWinBack, processCampaignQueue, recoverStuckNotifications } from "@/modules/campaigns/service";
 import { reconcileCampaignAttribution } from "@/modules/attribution/service";
 import { snapshotOccupancy } from "@/modules/occupancy/service";
 import { walletCapabilities } from "@/modules/wallet/capabilities";
@@ -88,6 +88,10 @@ export const JOB_HANDLERS: Record<JobType, JobHandler> = {
 
   async evaluate_quiet_classes({ db, job, now }) {
     return evaluateQuietClasses(db, { organizationId: orgOf(job), now });
+  },
+
+  async evaluate_freed_spots({ db, job, now }) {
+    return evaluateFreedSpots(db, { organizationId: orgOf(job), now });
   },
 
   async evaluate_win_back({ db, job, now }) {

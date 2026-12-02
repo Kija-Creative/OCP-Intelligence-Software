@@ -13,7 +13,7 @@ import {
 import type { ActionState } from "./action-types";
 import { ResultNotice } from "./flash";
 
-type Kind = "text" | "email" | "color" | "time" | "int" | "number" | "cents" | "hours" | "hosts" | "textarea";
+type Kind = "text" | "email" | "color" | "time" | "int" | "number" | "cents" | "hours" | "hosts" | "textarea" | "bool";
 interface FieldSpec { name: string; label: string; kind: Kind; hint?: string; step?: number; min?: number; max?: number }
 interface Group { title?: string; description?: string; fields: FieldSpec[] }
 
@@ -89,6 +89,8 @@ function SectionForm({ resolver, defaults, groups, action, saveLabel, footer, id
               let control_: ReactNode;
               if (f.kind === "hours" || f.kind === "hosts") {
                 control_ = <Controller control={control} name={f.name} render={({ field }) => <ListInput id={id} value={field.value} onChange={field.onChange} kind={f.kind as "hours" | "hosts"} describedBy={err ? `${id}-err` : undefined} />} />;
+              } else if (f.kind === "bool") {
+                control_ = <input type="checkbox" className="h-6 w-6 accent-[var(--brand)]" {...common} {...register(f.name)} />;
               } else if (f.kind === "textarea") {
                 control_ = <textarea className={`${inputClass} min-h-24`} rows={3} {...common} {...register(f.name)} />;
               } else if (f.kind === "int" || f.kind === "number" || f.kind === "cents") {
@@ -196,6 +198,15 @@ export function OccupancyForm({ defaults }: { defaults: FieldValues }) {
         { name: "minOpenSpots", label: "Minimum open spots", kind: "int", min: 1 },
         { name: "maxRecipientsPerClass", label: "Maximum invitations per class", kind: "int", min: 1 },
         { name: "bonusMultiplier", label: "Suggested bonus stamp multiplier", kind: "int", min: 2, max: 10, hint: "The default for new quiet-class campaigns." },
+      ] },
+      { title: "When a spot opens close to class time", description: "A member cancels late or calls in to cancel: the spot is offered to members who might fill it, for bonus stamps. The person who canceled is never invited. Whether a late cancel costs a fee or a credit is set in your booking system, not here.", fields: [
+        { name: "freedSpot.enabled", label: "Offer freed spots", kind: "bool", hint: "Drafts an offer when a short-notice cancellation leaves a spot." },
+        { name: "freedSpot.maxHoursBeforeStart", label: "Short notice means within (hours of start)", kind: "number", step: 1, min: 1, max: 72 },
+        { name: "freedSpot.minNoticeHours", label: "Never invite within (hours of start)", kind: "number", step: 0.5, min: 0, max: 24 },
+        { name: "freedSpot.bonusMultiplier", label: "Bonus stamp multiplier", kind: "int", min: 2, max: 10, hint: "2 = double stamps." },
+        { name: "freedSpot.waveSize", label: "Invite this many members at a time", kind: "int", min: 1, max: 10, hint: "Only members likely to come: their usual time, or their favorite instructor." },
+        { name: "freedSpot.waveMinutes", label: "Wait this long before inviting the next group (minutes)", kind: "number", step: 1, min: 5, max: 120, hint: "If the spot is still open, the next-best group is invited, until it is too late to book. Shortened automatically when little time is left." },
+        { name: "freedSpot.autoSend", label: "Send offers without waiting for approval", kind: "bool", hint: "Off by default. A spot that opens this afternoon cannot wait for tomorrow's approval, so when this is on the system approves and queues each offer as it is drafted. Consent, quiet hours, frequency limits and the promotional-sending switch still apply." },
       ] },
     ]} />
   );

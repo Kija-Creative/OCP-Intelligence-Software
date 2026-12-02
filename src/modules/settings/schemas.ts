@@ -90,9 +90,21 @@ export const occupancySchema = z.object({
   minOpenSpots: posInt(1, 50, "Minimum open spots"),
   maxRecipientsPerClass: posInt(1, 500, "Maximum recipients per class"),
   bonusMultiplier: posInt(2, 10, "Bonus multiplier"),
+  // omitted = keep the stored values (merge semantics: nothing you do not send is overwritten)
+  freedSpot: z.object({
+    enabled: z.boolean(),
+    maxHoursBeforeStart: z.number({ error: "Hours must be a number" }).min(1, "At least 1 hour").max(72, "At most 72 hours"),
+    minNoticeHours: z.number({ error: "Notice must be a number" }).min(0, "Cannot be negative").max(24, "At most 24 hours"),
+    bonusMultiplier: posInt(2, 10, "Freed-spot bonus multiplier"),
+    autoSend: z.boolean(),
+    waveSize: posInt(1, 10, "Group size"),
+    waveMinutes: z.number({ error: "Minutes must be a number" }).min(5, "At least 5 minutes").max(120, "At most 120 minutes"),
+  }).optional(),
 }).superRefine((v, ctx) => {
   if (v.lowOccupancyThreshold > v.targetOccupancy)
     ctx.addIssue({ code: "custom", path: ["targetOccupancy"], message: "Target occupancy cannot be below the low-occupancy threshold" });
+  if (v.freedSpot && v.freedSpot.minNoticeHours >= v.freedSpot.maxHoursBeforeStart)
+    ctx.addIssue({ code: "custom", path: ["freedSpot", "minNoticeHours"], message: "Must be shorter than the short-notice window" });
 });
 export type OccupancyInput = z.infer<typeof occupancySchema>;
 

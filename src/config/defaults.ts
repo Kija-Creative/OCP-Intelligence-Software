@@ -49,6 +49,28 @@ export interface OccupancyConfig {
   maxRecipientsPerClass: number;
   /** Stamp multiplier suggested for quiet classes. */
   bonusMultiplier: number;
+  /** "A spot just opened" offers (see FreedSpotConfig). */
+  freedSpot: FreedSpotConfig;
+}
+
+/**
+ * A short-notice cancellation (a late online cancel, or a call-in the front desk enters) frees a spot. Instead of
+ * punishing anyone, members who might fill it are invited with bonus stamps. The late-cancel rule itself (fees, credits)
+ * lives in the booking system; this only decides who is offered the freed spot.
+ */
+export interface FreedSpotConfig {
+  enabled: boolean;
+  /** A cancellation made within this many hours of the start is short notice. (The booking system's own late-cancel flag always counts.) */
+  maxHoursBeforeStart: number;
+  /** Never invite closer than this many hours before the start. */
+  minNoticeHours: number;
+  bonusMultiplier: number;
+  /** An administrator's explicit choice. Off: offers wait for approval. On: the system approves and queues each offer when it is drafted. */
+  autoSend: boolean;
+  /** Members invited at a time. The next-best group is invited only if the spot is still open when its turn comes. */
+  waveSize: number;
+  /** Minutes to wait for a booking before inviting the next group (shortened automatically when little time is left). */
+  waveMinutes: number;
 }
 
 export const DEFAULT_OCCUPANCY_CONFIG: OccupancyConfig = {
@@ -59,6 +81,7 @@ export const DEFAULT_OCCUPANCY_CONFIG: OccupancyConfig = {
   minOpenSpots: 2,
   maxRecipientsPerClass: 25,
   bonusMultiplier: 2,
+  freedSpot: { enabled: true, maxHoursBeforeStart: 24, minNoticeHours: 2, bonusMultiplier: 2, autoSend: false, waveSize: 3, waveMinutes: 20 },
 };
 
 export interface MessagingConfig {

@@ -16,12 +16,12 @@ export const WIN_BACK_PRESETS = {
 export type WinBackPreset = keyof typeof WIN_BACK_PRESETS;
 export const WIN_BACK_PRESET_IDS = Object.keys(WIN_BACK_PRESETS) as [WinBackPreset, ...WinBackPreset[]];
 
-export const OBJECTIVES = [
+export const OBJECTIVES: readonly { id: string; label: string; built: boolean; automatic?: boolean; note: string }[] = [
   { id: "quiet_class", label: "Fill a quiet class", built: true, note: "Invite members who are likely to attend a specific under-booked class, with a bonus-stamp incentive." },
   { id: "win_back", label: "Win back lapsed members", built: true, note: "Invite members who have drifted away to a class that suits their usual studio, day and time." },
   { id: "intro_conversion", label: "Convert intro-offer members", built: false, note: "Not built yet. The intro-offer evaluation job is not implemented." },
   { id: "referral", label: "Referrals", built: false, note: "Not built yet (planned for a later phase)." },
-  { id: "last_minute_vacancy", label: "Last-minute vacancy", built: false, note: "Not built yet. Same-day openings are not wired to a campaign flow." },
+  { id: "last_minute_vacancy", label: "Fill a freed spot", built: true, automatic: true, note: "Created automatically when a late cancellation or call-in leaves a spot: members who might take it are offered bonus stamps." },
   { id: "custom", label: "Custom", built: false, note: "Not built yet. Recipient building is only implemented for the two objectives above." },
 ] as const;
 

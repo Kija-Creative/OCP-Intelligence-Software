@@ -81,9 +81,9 @@ export function CampaignForm({ classes, studios, defaults, programMax, tz, restr
         <div className="grid gap-3 sm:grid-cols-2">
           {OBJECTIVES.map((o) => (
             <label key={o.id} className={cardRadio}>
-              <input type="radio" value={o.id} disabled={!o.built} className="mt-1 h-5 w-5 accent-[var(--brand)]" {...register("objective")} />
+              <input type="radio" value={o.id} disabled={!o.built || o.automatic} className="mt-1 h-5 w-5 accent-[var(--brand)]" {...register("objective")} />
               <span>
-                <span className="block font-bold">{o.label} {!o.built && <span className="ml-1 rounded-full bg-[#ebe8df] px-2 py-0.5 text-sm font-semibold">Not built yet</span>}</span>
+                <span className="block font-bold">{o.label} {(!o.built || o.automatic) && <span className="ml-1 rounded-full bg-[#ebe8df] px-2 py-0.5 text-sm font-semibold">{o.automatic ? "Created automatically" : "Not built yet"}</span>}</span>
                 <span className="block text-sm text-muted">{o.note}</span>
               </span>
             </label>

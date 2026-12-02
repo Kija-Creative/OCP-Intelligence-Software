@@ -17,7 +17,7 @@ Loyalty: `loyalty_programs, loyalty_accounts, reward_rules, loyalty_ledger (appe
 Communications: `campaigns, campaign_rules, campaign_recipients, notifications, notification_templates, communication_preferences, suppression_lists, campaign_budgets`.
 Intelligence: `member_attendance_profiles, member_risk_snapshots, class_occupancy_snapshots, campaign_attribution, experiment_assignments, revenue_events`.
 Integration infrastructure: `integration_connections, sync_jobs, sync_checkpoints, failed_events, scheduled_jobs, wallet_passes, wallet_devices`.
-*Not yet built (Phase E):* referral, intro-offer and vacancy tables.
+*Not yet built (Phase E):* referral and intro-offer tables. Freed-spot offers need no new table: they are `campaigns` with objective `last_minute_vacancy` and the cancellation recorded in `trigger_rule`.
 
 ## Integrity guarantees enforced by constraints
 Duplicate stamp impossible (`loyalty_ledger unique (org, source_event_id)`) · duplicate reward impossible (`issued_rewards unique (account, rule, cycle)`) · double redemption impossible (`reward_redemptions unique (issued_reward_id)`) · ledger/audit rows cannot be updated or deleted (trigger) · notification duplicate impossible (`unique (org, idempotency_key)`) · one campaign recipient per member.

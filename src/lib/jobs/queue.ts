@@ -16,7 +16,7 @@ import { logger } from "@/lib/logging/logger";
 
 export type JobType =
   | "sync_upcoming_classes" | "sync_recent_reservations" | "sync_attendance" | "sync_members" | "sync_purchases"
-  | "reconcile_loyalty" | "evaluate_member_risk" | "evaluate_quiet_classes" | "evaluate_win_back" | "evaluate_intro_offers" | "evaluate_referrals"
+  | "reconcile_loyalty" | "evaluate_member_risk" | "evaluate_quiet_classes" | "evaluate_win_back" | "evaluate_freed_spots" | "evaluate_intro_offers" | "evaluate_referrals"
   | "process_campaign_queue" | "update_wallet_passes" | "reconcile_campaign_attribution" | "expire_rewards" | "generate_daily_metrics";
 
 /** Throw from a handler when retrying cannot help (e.g. rejected credentials): the job goes straight to dead-letter. */
@@ -165,7 +165,7 @@ export async function runDueJobs(
 export const DEFAULT_SCHEDULE: Partial<Record<JobType, number>> = {
   sync_upcoming_classes: 15, sync_recent_reservations: 15, sync_attendance: 15,
   sync_members: 1440, sync_purchases: 1440,
-  reconcile_loyalty: 15, evaluate_member_risk: 1440, evaluate_quiet_classes: 60, evaluate_win_back: 1440, process_campaign_queue: 5,
+  reconcile_loyalty: 15, evaluate_member_risk: 1440, evaluate_quiet_classes: 60, evaluate_win_back: 1440, evaluate_freed_spots: 5, process_campaign_queue: 5,
   reconcile_campaign_attribution: 1440, expire_rewards: 1440, generate_daily_metrics: 60, update_wallet_passes: 15,
 };
 

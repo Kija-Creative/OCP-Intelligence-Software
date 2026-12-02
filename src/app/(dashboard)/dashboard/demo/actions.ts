@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/database";
 import { isDemoData } from "@/config/env";
 import { assertStaff } from "@/lib/auth/session";
-import { runSchedulerNow, simulateAttendance, simulateBooking, simulateClassHeld } from "@/modules/demo/tools";
+import { runSchedulerNow, simulateAttendance, simulateBooking, simulateClassHeld, simulateLateCancellation } from "@/modules/demo/tools";
 
 async function guard() {
   const s = await assertStaff("settings.manage");
@@ -46,6 +46,14 @@ export async function heldAction(formData: FormData) {
   await simulateClassHeld(db, { organizationId: s.orgId, memberId: p.memberId, classId: p.classId });
   const r = await runSchedulerNow(db, s.orgId);
   done(`Simulated the class being held with a verified check-in and ran the scheduler (${r.succeeded} job(s) succeeded).`);
+}
+
+export async function lateCancelAction(formData: FormData) {
+  const s = await guard();
+  const db = await getDb();
+  await simulateLateCancellation(db, { organizationId: s.orgId, classId: uuid.parse(formData.get("classId")) });
+  const r = await runSchedulerNow(db, s.orgId);
+  done(`Simulated a late cancellation and ran the scheduler (${r.succeeded} job(s) succeeded). A freed-spot offer appears under Campaigns if anyone could be invited.`);
 }
 
 export async function schedulerAction() {

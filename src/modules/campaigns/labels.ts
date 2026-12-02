@@ -10,6 +10,9 @@ export const EXCLUSION_LABELS: Record<string, string> = {
   no_credits: "No class credits left",
   upcoming_booking: "Already has a class booked",
   already_booked_target: "Already booked into this class",
+  canceled_this_class: "Canceled this class (never offered a bonus to take the spot back)",
+  schedule_conflict: "Already booked into another class at that time",
+  no_time_left: "Not reached before it became too late to book the class",
   no_contact_address: "No email address or phone number on file for the chosen channel(s)",
   no_promotional_consent: "Has not opted in to marketing messages (a booking email is not consent)",
   suppressed: "Address is on the do-not-contact list (unsubscribed, bounced or complained)",
@@ -36,6 +39,7 @@ export const SUPPRESSION_LABELS: Record<string, string> = {
   target_reached: "The class has reached its occupancy target",
   not_enough_open_spots: "Too few open spots left",
   class_full: "The class is full",
+  class_has_waitlist: "The class has a waitlist: waitlisted members get the spot first",
   already_booked: "The member has booked this class",
   no_verified_link: "No verified booking link is available (never invented)",
   no_template: "No message template found",
@@ -54,7 +58,7 @@ export const STATUS_TONES: Record<CampaignStatus, "neutral" | "good" | "warn" | 
 };
 
 export const OBJECTIVE_LABELS: Record<string, string> = {
-  quiet_class: "Quiet class", win_back: "Win-back", intro_conversion: "Intro conversion", referral: "Referral", last_minute_vacancy: "Last-minute vacancy", custom: "Custom",
+  quiet_class: "Quiet class", win_back: "Win-back", intro_conversion: "Intro conversion", referral: "Referral", last_minute_vacancy: "Freed spot", custom: "Custom",
 };
 
 export const CAMPAIGN_STATUSES = Object.keys(STATUS_LABELS) as CampaignStatus[];

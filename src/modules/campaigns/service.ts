@@ -1,7 +1,7 @@
 import type { Database, Queryable } from "@/lib/database/types";
 import { SYSTEM, type Actor } from "@/lib/database/actor";
 import { audit } from "@/lib/audit";
-import { DEFAULT_COST_CONFIG, mergeConfig, type CostConfig } from "@/config/defaults";
+import { DEFAULT_COST_CONFIG, mergeConfig, type CostConfig, type OccupancyConfig } from "@/config/defaults";
 import { addDays, addHours, formatLocal, hoursBetween, localParts, startOfLocalDay } from "@/lib/time";
 import { isAllowedBookingUrl, withCampaignParams } from "@/lib/security/urls";
 import { signToken } from "@/lib/security/crypto";
@@ -14,9 +14,18 @@ import { appendFooter, DEFAULT_TEMPLATES, renderTemplate, TemplateRenderError, t
 import { loadClassFacts, loadMemberContexts, loadMessagingContext, type ClassFacts } from "./context";
 import { WIN_BACK_PRESETS } from "./schemas";
 import {
-  classStopReason, evaluateRecipient, holdoutBucket, invitationBudget, isHoldout, isQuiet,
+  classStopReason, evaluateRecipient, freedSpotFit, holdoutBucket, invitationBudget, isHoldout, isQuiet,
   type ExclusionReason, type MemberContext,
 } from "./eligibility";
+
+/** Members with a confirmed booking in another class that overlaps this one in time. */
+async function membersBookedAtTheSameTime(q: Queryable, organizationId: string, classId: string): Promise<Set<string>> {
+  const { rows } = await q.query<{ member_id: string }>(
+    `select distinct r.member_id from reservations r join classes other on other.id = r.class_id join classes t on t.id = $2
+      where r.organization_id = $1 and r.status = 'confirmed' and other.id <> t.id and other.status = 'scheduled'
+        and other.starts_at < t.ends_at and other.ends_at > t.starts_at`, [organizationId, classId]);
+  return new Set(rows.map((r) => r.member_id));
+}
 
 // ---------------------------------------------------------------------------
 // Lifecycle
@@ -40,6 +49,18 @@ export class CampaignError extends Error {
   constructor(public code: string, message: string) {
     super(message);
   }
+}
+
+/**
+ * Quiet-class thresholds are about filling a class toward a target. Other objectives stop for different reasons:
+ *  - win-back invites to any class that still has room;
+ *  - a freed spot is ONE spot in a class that is otherwise full, so the occupancy target and the "at least N open
+ *    spots" rule do not apply. Only a canceled or started class, too little notice, or a full class stops it.
+ */
+export function stopConfigFor(objective: string, occ: OccupancyConfig): OccupancyConfig {
+  if (objective === "win_back") return { ...occ, targetOccupancy: 1 };
+  if (objective === "last_minute_vacancy") return { ...occ, targetOccupancy: 1, minOpenSpots: 1, minNoticeHours: occ.freedSpot.minNoticeHours };
+  return occ;
 }
 
 export const canTransition = (from: CampaignStatus, to: CampaignStatus) => TRANSITIONS[from].includes(to);
@@ -194,21 +215,36 @@ export async function buildCampaignRecipients(db: Database, input: { organizatio
     if (!campaign.target_class_id) throw new CampaignError("no_target", "This campaign needs a target class");
     const facts = await loadClassFacts(db, org, campaign.target_class_id);
     if (!facts) throw new CampaignError("not_found", "Target class not found");
-    const stop = classStopReason({ status: facts.status, hoursUntilStart: hoursBetween(now, facts.startsAt), bookable: facts.bookable, confirmed: facts.confirmed }, occ);
+    const classCfg = stopConfigFor(campaign.objective, occ);
+    const stop = classStopReason({ status: facts.status, hoursUntilStart: hoursBetween(now, facts.startsAt), bookable: facts.bookable, confirmed: facts.confirmed }, classCfg);
     if (stop) throw new CampaignError(stop, `This class cannot be promoted right now (${stop.replace(/_/g, " ")})`);
-
-    const target = { classId: facts.classId, locationId: facts.locationId, startsAt: facts.startsAt, instructorId: facts.instructorId, hasReservation: (id: string) => facts.reservedMemberIds.has(id) };
-    const scored = contexts.map((ctx) => ({ ctx, ev: evaluateRecipient(ctx, { channels: campaign.channels, requireBookable: true, target, excludeUpcomingBookings: false }, now, tz, msg) }));
-    const budget = invitationBudget(facts, occ);
-    const eligible = scored.filter((s) => s.ev.eligible && s.ev.relevance >= MIN_RELEVANCE)
-      .sort((a, b) => b.ev.relevance - a.ev.relevance || a.ctx.memberId.localeCompare(b.ctx.memberId));
+    const freed = campaign.objective === "last_minute_vacancy";
+    if (freed && facts.waitlisted > 0) throw new CampaignError("class_has_waitlist", "This class has a waitlist: waitlisted members get a freed spot first");
+    // A freed spot is one seat in a short window: members who are already booked into something that overlaps cannot take it.
+    const conflicts = freed ? await membersBookedAtTheSameTime(db, org, facts.classId) : new Set<string>();
+    const target = { classId: facts.classId, locationId: facts.locationId, startsAt: facts.startsAt, instructorId: facts.instructorId, hasReservation: (id: string) => facts.reservedMemberIds.has(id),
+      hasCanceled: freed ? (id: string) => facts.canceledMemberIds.has(id) : undefined, hasConflict: freed ? (id: string) => conflicts.has(id) : undefined };
+    // Quiet-class ranking: any member near the studio is a candidate. Freed spot: only members who would plausibly come (see freedSpotFit).
+    const scored = contexts.map((ctx) => {
+      const ev = evaluateRecipient(ctx, { channels: campaign.channels, requireBookable: true, target, excludeUpcomingBookings: false }, now, tz, msg);
+      const fit = freed ? freedSpotFit(ctx, target, tz) : null;
+      return { ctx, ev, relevance: fit ? fit.score : ev.relevance, signals: fit ? fit.signals : ev.signals, qualifies: fit ? fit.qualifies : ev.relevance >= MIN_RELEVANCE };
+    });
+    // Over-inviting is safe for a freed spot because invitations go out in waves and stop the moment the spot is taken.
+    const budget = invitationBudget(facts, classCfg, freed ? 6 : 4);
+    const eligible = scored.filter((s) => s.ev.eligible && s.qualifies)
+      .sort((a, b) => b.relevance - a.relevance || a.ctx.memberId.localeCompare(b.ctx.memberId));
     const chosen = new Set(eligible.slice(0, budget).map((s) => s.ctx.memberId));
+    const rankOf = new Map(eligible.slice(0, budget).map((s, i) => [s.ctx.memberId, i] as const));
+    const waveSize = Math.max(1, occ.freedSpot.waveSize);
     for (const s of scored) {
-      const base = { memberId: s.ctx.memberId, classId: facts.classId, channel: s.ev.channel, explanation: { signals: s.ev.signals, relevance: s.ev.relevance, reasons: s.ev.reasons } };
-      if (s.ev.eligible && s.ev.relevance >= MIN_RELEVANCE) {
+      const rank = rankOf.get(s.ctx.memberId);
+      const wave = freed && rank !== undefined ? { rank: rank + 1, wave: Math.floor(rank / waveSize) + 1 } : {};
+      const base = { memberId: s.ctx.memberId, classId: facts.classId, channel: s.ev.channel, explanation: { signals: s.signals, relevance: s.relevance, reasons: s.ev.reasons, ...wave } };
+      if (s.ev.eligible && s.qualifies) {
         if (chosen.has(s.ctx.memberId)) rows.push({ ...base, status: isHoldout(campaign.id, s.ctx.memberId, campaign.holdout_pct) ? "holdout" : "eligible", reason: null });
         else rows.push({ ...base, status: "excluded", reason: "below_ranking_cutoff" });
-      } else if (s.ev.relevance >= MIN_RELEVANCE || s.ctx.excluded) rows.push({ ...base, status: "excluded", reason: s.ev.reasons[0] ?? "below_ranking_cutoff" });
+      } else if (s.qualifies || s.ctx.excluded) rows.push({ ...base, status: "excluded", reason: s.ev.reasons[0] ?? "below_ranking_cutoff" });
       else skippedIrrelevant++;
     }
   } else if (campaign.objective === "win_back") {
@@ -352,14 +388,34 @@ export async function queueCampaign(db: Database, input: { organizationId: strin
   const { cfg: msg, tz } = await loadMessagingContext(db, org);
   const providers = await resolveProviders(db, org);
   const start = c.scheduled_at && c.scheduled_at > now ? c.scheduled_at : now;
-  const recips = await db.query<{ id: string; member_id: string; target_class_id: string | null; explanation: { channel?: Channel } }>(
+  const recips = await db.query<{ id: string; member_id: string; target_class_id: string | null; explanation: { channel?: Channel; wave?: number } }>(
     "select id, member_id, target_class_id, explanation from campaign_recipients where campaign_id = $1 and status = 'eligible'", [c.id]);
+
+  // Freed spot: invitations go out in waves. The best-fitting group first, then (only if the spot is still open when each
+  // wave's turn comes: dispatch re-checks) the next-best group, until it is too late to book. When little time is left the
+  // gap between waves shrinks so more people get a chance before the cutoff; anyone whose turn would fall after it is not invited.
+  let waveTime: ((wave: number) => Date | null) | null = null;
+  if (c.objective === "last_minute_vacancy") {
+    const { cfg: occ } = await loadOccupancyConfig(db, org);
+    const facts = c.target_class_id ? await loadClassFacts(db, org, c.target_class_id) : null;
+    const cutoff = facts ? addHours(facts.startsAt, -occ.freedSpot.minNoticeHours) : start;
+    const waves = Math.max(1, ...recips.rows.map((r) => r.explanation.wave ?? 1));
+    const gapMs = Math.min(occ.freedSpot.waveMinutes * 60_000, Math.max(5 * 60_000, Math.max(0, cutoff.getTime() - start.getTime()) / waves));
+    waveTime = (wave) => {
+      const t = nextAllowedSendTime(new Date(start.getTime() + (wave - 1) * gapMs), tz, msg.quietHours);
+      return t.getTime() <= cutoff.getTime() ? t : null;
+    };
+  }
 
   let queued = 0;
   await db.transaction(async (tx) => {
     for (const r of recips.rows) {
       const channel = r.explanation.channel ?? c.channels[0];
-      const when = nextAllowedSendTime(start, tz, msg.quietHours);
+      const when = waveTime ? waveTime(r.explanation.wave ?? 1) : nextAllowedSendTime(start, tz, msg.quietHours);
+      if (!when) {
+        await tx.query("update campaign_recipients set status = 'excluded', exclusion_reason = 'no_time_left' where id = $1", [r.id]);
+        continue;
+      }
       const key = `campaign:${c.id}:member:${r.member_id}:class:${r.target_class_id ?? "none"}:channel:${channel}`;
       const n = await tx.query<{ id: string }>(
         `insert into notifications (organization_id, member_id, campaign_id, channel, kind, status, provider, template_key, rules_version, idempotency_key, scheduled_for)
@@ -489,10 +545,13 @@ export async function dispatchNotification(
       if (!facts) return suppress("class_not_found");
       if (facts.reservedMemberIds.has(n.member_id)) return suppress("already_booked");
       const { cfg: occ } = await loadOccupancyConfig(db, org);
-      const winBack = camp?.objective === "win_back";
       const stop = classStopReason({ status: facts.status, hoursUntilStart: hoursBetween(now, facts.startsAt), bookable: facts.bookable, confirmed: facts.confirmed },
-        winBack ? { ...occ, targetOccupancy: 1 } : occ);
+        stopConfigFor(camp?.objective ?? "quiet_class", occ));
       if (stop) return suppress(stop);
+      if (camp?.objective === "last_minute_vacancy") {
+        if (facts.canceledMemberIds.has(n.member_id)) return suppress("canceled_this_class");
+        if (facts.waitlisted > 0) return suppress("class_has_waitlist");
+      }
     }
 
     // Booking link: only a verified URL on an allowed host. Never an invented deep link.
@@ -688,4 +747,101 @@ export async function evaluateWinBack(
     metadata: { objective: "win_back", preset: AUTO_WIN_BACK_PRESET, eligible: preview.eligible, holdout: preview.holdout, excluded: preview.excluded },
   });
   return { evaluated, drafted: 1, superseded: none.superseded, campaignIds: [id] };
+}
+
+// ---------------------------------------------------------------------------
+// Freed spots (scheduler job: evaluate_freed_spots)
+// ---------------------------------------------------------------------------
+
+/**
+ * A member cancels late online, or calls in and the front desk cancels for them. Nobody is penalised by this engine:
+ * the spot is offered to members who might fill it, for bonus stamps. (Whether the cancellation costs a fee or a credit
+ * is decided in the booking system, which this product never writes to.)
+ *
+ * For each class that has not started and has a short-notice cancellation, this drafts ONE freed-spot campaign:
+ *  - short notice = the booking system flagged it `late_canceled`, or the cancellation time is within `maxHoursBeforeStart` of the start;
+ *  - skipped when the class is full again, has a waitlist (waitlisted members get the spot first), or is too close to the start;
+ *  - the people who canceled this class are never invited into it (no cancel-and-rebook for a bonus);
+ *  - recipients are ranked by fit (studio, weekday, hour, instructor) and re-checked at send time like every campaign;
+ *  - the draft waits for approval unless an administrator switched on `freedSpot.autoSend`; with it on, the system approves
+ *    and queues the offer, and every consent, quiet-hours, frequency, budget and live-sending check still applies;
+ *  - if nobody is eligible the draft is canceled with the reason recorded, and the same cancellation is never evaluated again.
+ * Idempotent: a class with a live freed-spot campaign, or a cancellation already evaluated, is skipped.
+ */
+export async function evaluateFreedSpots(
+  db: Database, input: { organizationId: string; now?: Date },
+): Promise<{ evaluated: number; drafted: number; autoSent: number; campaignIds: string[] }> {
+  const now = input.now ?? new Date();
+  const org = input.organizationId;
+  const out = { evaluated: 0, drafted: 0, autoSent: 0, campaignIds: [] as string[] };
+  const { cfg: occ } = await loadOccupancyConfig(db, org);
+  const f = occ.freedSpot;
+  if (!f.enabled) return out;
+  const classCfg = stopConfigFor("last_minute_vacancy", occ);
+
+  const cands = await db.query<{ class_id: string; reservation_id: string }>(
+    `select distinct on (c.id) c.id as class_id, r.id as reservation_id
+       from reservations r join classes c on c.id = r.class_id
+      where r.organization_id = $1 and c.organization_id = $1
+        and r.status in ('canceled', 'late_canceled') and c.status = 'scheduled'
+        and c.starts_at > $2 and c.starts_at <= $3
+        and (r.status = 'late_canceled' or (r.canceled_at is not null and c.starts_at - r.canceled_at <= $4::float * interval '1 hour'))
+      order by c.id, coalesce(r.canceled_at, r.updated_at) desc`,
+    [org, now.toISOString(), addHours(now, f.maxHoursBeforeStart).toISOString(), f.maxHoursBeforeStart]);
+
+  for (const cand of cands.rows) {
+    const done = await db.query(
+      `select 1 from campaigns where organization_id = $1 and objective = 'last_minute_vacancy' and target_class_id = $2
+          and (status not in ('canceled', 'failed') or trigger_rule->>'canceled_reservation_id' = $3) limit 1`, [org, cand.class_id, cand.reservation_id]);
+    if (done.rowCount > 0) continue;
+
+    const facts = await loadClassFacts(db, org, cand.class_id);
+    if (!facts) continue;
+    out.evaluated++;
+    const hoursUntil = hoursBetween(now, facts.startsAt);
+    if (classStopReason({ status: facts.status, hoursUntilStart: hoursUntil, bookable: facts.bookable, confirmed: facts.confirmed }, classCfg)) continue;
+    if (facts.waitlisted > 0) continue;
+
+    const id = await db.transaction((tx) => createCampaign(tx, {
+      organizationId: org, name: `Spot opened: ${facts.className} · ${facts.locationName}`, objective: "last_minute_vacancy",
+      locationIds: [facts.locationId], channels: ["sms", "email"], targetClassId: facts.classId, templateKey: "last_minute_vacancy", status: "pending_approval",
+      holdoutPct: 0, // one spot, a handful of invitees: a holdout group could not measure anything and would only withhold the offer
+      incentive: { type: "bonus_stamps", multiplier: f.bonusMultiplier, expected_conversion_rate: 0.15 },
+      triggerRule: { kind: "spot_freed", canceled_reservation_id: cand.reservation_id, hours_before_start: Math.round(hoursUntil * 10) / 10 },
+    }));
+
+    let reachable = 0;
+    let why: string | null = null;
+    try {
+      const preview = await buildCampaignRecipients(db, { organizationId: org, campaignId: id, now });
+      reachable = preview.eligible + preview.holdout;
+      if (reachable === 0) why = "No member is eligible to be offered this spot";
+    } catch (e) {
+      if (!(e instanceof CampaignError)) throw e;
+      why = e.message;
+    }
+    if (why) {
+      await db.transaction((tx) => transitionCampaign(tx, { organizationId: org, campaignId: id, to: "canceled", actor: SYSTEM, reason: why! }));
+      continue;
+    }
+
+    await audit(db, { organizationId: org, actor: SYSTEM, action: "campaign.auto_drafted", entityType: "campaign", entityId: id,
+      metadata: { objective: "last_minute_vacancy", class_id: facts.classId, reservation_id: cand.reservation_id, hours_before_start: Math.round(hoursUntil * 10) / 10, eligible: reachable } });
+    out.drafted++;
+    out.campaignIds.push(id);
+
+    if (f.autoSend) {
+      try {
+        await db.transaction((tx) => transitionCampaign(tx, { organizationId: org, campaignId: id, to: "approved", actor: SYSTEM }));
+        await audit(db, { organizationId: org, actor: SYSTEM, action: "campaign.auto_approved", entityType: "campaign", entityId: id, metadata: { reason: "freed_spot_auto_send_enabled" } });
+        await queueCampaign(db, { organizationId: org, campaignId: id, actor: SYSTEM, now });
+        out.autoSent++;
+      } catch (e) {
+        if (!(e instanceof CampaignError)) throw e;
+        // e.g. the monthly budget would be exceeded: the offer stays approved but unsent for an administrator to decide.
+        await audit(db, { organizationId: org, actor: SYSTEM, action: "campaign.auto_send_blocked", entityType: "campaign", entityId: id, metadata: { code: e.code } });
+      }
+    }
+  }
+  return out;
 }

@@ -39,10 +39,25 @@ No giveaways, no percentage-off codes. Members earn **stamps for verified attend
 | Measured | Bonus stamps issued, bookings made by invited members, holdout lift; attendance still counts only from verified check-ins |
 | Tunable | Quiet threshold (60% reserved), open spots (2), notice (3 h), bonus multiplier (2x, never above the program ceiling) in Settings → Occupancy |
 
-## How the three plays fit together
+## Play 4: a canceled spot is an offer, not a penalty
+**The idea (from the owners):** when someone calls in to cancel, or cancels late online, do not punish them. Cancel it, and tell members who might want the spot: "A spot just opened. Fill it and earn double stamps."
+
+| | |
+|---|---|
+| In the app | A 5-minute job (`evaluate_freed_spots`) finds classes with a short-notice cancellation that still have a free spot and drafts one **Freed spot** campaign per class. The message says a spot opened (it never says who canceled). The bonus is 2x stamps, only for invitees, only for that class, only after verified attendance |
+| Who is asked | **Only members who would plausibly come**, judged from their own history: it is their usual day and hour, **or** their favorite instructor is teaching (even at another time or studio), **or** it is their usual hour at their usual studio, and they have attended in the last 28 days. Nobody is invited just for living near the studio. Members already booked into an overlapping class are skipped |
+| Waves | The best-fitting few (3 by default) are asked first. If the spot is still open 20 minutes later (a decline is detected by "did not book"), the next-best few are asked, and so on, until it is too late to book (2 hours before the start by default; the gap shrinks when time is short). The moment someone takes the spot, the remaining waves are cancelled |
+| Safety | The person who canceled is never invited. Classes with a waitlist are skipped (the waitlist gets the spot first). Same consent, frequency, quiet-hours and link checks as every campaign, repeated at the moment each wave is sent |
+| Person still needed | Approve each offer, **or** an administrator switches on automatic sending (Settings → Occupancy, off by default), which is the realistic setting for a same-day spot. The front desk still enters call-in cancellations in Arketa as usual |
+| What the app cannot do | It cannot waive a late-cancel fee or restore a credit: it never writes to Arketa. Set that policy in Arketa (for example, stop charging late cancels) |
+| Measured | Direct bookings of the freed class by invitees on the campaign page, shown as direct bookings, not proven revenue |
+| Try it | Demo tools → "A member cancels late or calls in", then Campaigns |
+
+## How the four plays fit together
 1. The card makes showing up the thing that earns something.
 2. Win-back catches members who slip, early and personally.
 3. Quiet-class bonuses fill empty seats using the same currency (stamps), so there is no discount to train members to wait for.
+4. A late cancellation turns into a fill-the-spot offer in the same currency, so the studio stops chasing penalties and members see a reason to say so early.
 
 ## What a studio should do in week one
 1. Check the program rewards match what the studio is willing to fulfil (Play 1).

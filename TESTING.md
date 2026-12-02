@@ -12,9 +12,9 @@ plus the Playwright suites below and a run of the integration suite on **real Po
 
 | Layer | Command | What it runs on | Files / tests |
 |---|---|---|---|
-| Unit + integration | `npm run test` | Vitest, embedded **PGlite** (real Postgres in WASM, in-process, no setup) | 33 files, **748 tests** |
-| Same suite, real Postgres | `TEST_DATABASE_URL=postgres://… npm run test:pg` | Postgres 16, one throwaway database per test file | the same 748 tests |
-| End-to-end | `npm run build && npm run test:e2e` | Playwright against the **production build** (`next start -p 3100`) in demonstration mode | 4 specs, 18 test runs (desktop + mobile) |
+| Unit + integration | `npm run test` | Vitest, embedded **PGlite** (real Postgres in WASM, in-process, no setup) | 36 files, **796 tests** |
+| Same suite, real Postgres | `TEST_DATABASE_URL=postgres://… npm run test:pg` | Postgres 16, one throwaway database per test file | the same 796 tests |
+| End-to-end | `npm run build && npm run test:e2e` | Playwright against the **production build** (`next start -p 3100`) in demonstration mode | 5 specs, 19 test runs (desktop + mobile) |
 | Dependencies | `npm audit` | | 0 vulnerabilities |
 
 ### Why two database engines
@@ -38,6 +38,7 @@ npx playwright test workflow.spec.ts --project=desktop
 |---|---|
 | `workflow.spec.ts` | One 15-step journey: staff sign-in → a not-yet-enrolled member enrolls on the public page (generic response) → attendance sync creates stamps → 5-stamp milestone → reward available → front desk redeems → second redemption rejected → quiet class detected, campaign drafted → administrator previews recipients and approves → mock provider records the send → invited member books, class is held, member checks in → bonus stamps issued exactly once → campaign analytics show the direct booking, honestly labelled |
 | `layout.spec.ts` | Every staff route (20) renders with an h1, no error boundary, **no horizontal page scroll** at 1360 px and Pixel 7; primary navigation reachable; member portal pages; public enrollment; home/sign-in pages; **the internal product name never appears** on any staff, member or public page; unknown/expired links and private endpoints fail safely (401/405/307) |
+| `freed-spot.spec.ts` | Demo tools: a simulated late cancellation produces a "Spot opened" offer that is auto-drafted and **awaiting approval**; automatic sending is off by default |
 | `branding.spec.ts` | A logo configured in Settings → Branding replaces the name mark in the dashboard; `javascript:` and other unsafe values are rejected; the setting is restored |
 | `a11y.spec.ts` | axe-core WCAG 2.1 A/AA on every staff route (both sizes), member portal pages, public enrollment, login and signed-out screen |
 
@@ -49,7 +50,7 @@ npx playwright test workflow.spec.ts --project=desktop
 | Member portal / enrollment | `unit/portal` (36), `integration/portal` (63): identity check, enumeration resistance, signed links, redemption QR, preferences |
 | Retention | `unit/retention` (15): synthetic cadence cases |
 | Occupancy | `integration/occupancy` (11), `unit/week-grid` (5: week-at-a-glance grid, local-day placement, quiet rule) |
-| Campaigns | `integration/campaigns` (32), `campaigns-actions` (29), `consent` (14), `inbound` (10), `attribution` (11), `win-back-auto` (7: daily automatic win-back draft, idempotency, supersede, consent, tenant scoping) |
+| Campaigns | `integration/campaigns` (32), `campaigns-actions` (29), `consent` (14), `inbound` (10), `attribution` (11), `win-back-auto` (7: daily automatic win-back draft, idempotency, supersede, consent, tenant scoping), `freed-spot` (24: late-cancel detection, likely-taker targeting, waves and cutoff, auto-send gate, send-time checks), `unit/freed-spot-fit` (10) and `unit/freed-spot-settings` (11) |
 | Jobs | `integration/jobs` (15), `sync-jobs` (9): leases, retry/backoff, dead-letter, idempotent scheduling, forced runs |
 | Arketa + CSV + sync | `unit/arketa-provider` (30), `unit/csv` (26), `integration/sync` (18): field mapping, unverified-mapping refusal, checkpoints, resumable sync, read-only |
 | Live messaging | `unit/live-providers` (25): Resend (Svix) and Twilio signature verification, replay window, mock-by-default gating |

@@ -477,7 +477,7 @@ describe("read models", () => {
 
   it("has a plain-English label for every exclusion reason the engine can produce", () => {
     const engineReasons = [
-      "admin_excluded", "membership_unverified", "membership_frozen", "membership_inactive", "no_credits", "upcoming_booking", "already_booked_target", "no_contact_address",
+      "admin_excluded", "membership_unverified", "membership_frozen", "membership_inactive", "no_credits", "upcoming_booking", "already_booked_target", "canceled_this_class", "schedule_conflict", "no_time_left", "no_contact_address",
       "no_promotional_consent", "suppressed", "recently_contacted", "frequency_limit", "claimed_by_other_campaign", "no_suitable_class", "below_ranking_cutoff", "trigger_not_met",
     ];
     for (const r of engineReasons) expect(EXCLUSION_LABELS[r], r).toBeTruthy();

@@ -15,6 +15,9 @@ export type ExclusionReason =
   | "no_credits"
   | "upcoming_booking"
   | "already_booked_target"
+  | "canceled_this_class"
+  | "schedule_conflict"
+  | "no_time_left"
   | "no_contact_address"
   | "no_promotional_consent"
   | "suppressed"
@@ -59,6 +62,10 @@ export interface TargetClass {
   startsAt: Date;
   instructorId: string | null;
   hasReservation: (memberId: string) => boolean;
+  /** Freed-spot offers: the people who canceled this class are never invited back into it for a bonus. */
+  hasCanceled?: (memberId: string) => boolean;
+  /** Freed-spot offers: the member is already booked into another class that overlaps this one. */
+  hasConflict?: (memberId: string) => boolean;
 }
 
 export interface EvalRules {
@@ -108,6 +115,8 @@ export function evaluateRecipient(
 
   if (rules.excludeUpcomingBookings && (ctx.profile?.upcomingBookings ?? 0) > 0) reasons.push("upcoming_booking");
   if (rules.target?.hasReservation(ctx.memberId)) reasons.push("already_booked_target");
+  if (rules.target?.hasCanceled?.(ctx.memberId)) reasons.push("canceled_this_class");
+  if (rules.target?.hasConflict?.(ctx.memberId)) reasons.push("schedule_conflict");
   if (ctx.claimedByOtherCampaign) reasons.push("claimed_by_other_campaign");
 
   // --- channel: first channel with an address, explicit promotional opt-in and no suppression
@@ -149,6 +158,42 @@ export function evaluateRecipient(
     if ((ctx.profile?.attended28d ?? 0) > 0) { relevance += 1; signals.push("attended in the last 28 days"); }
   }
   return { eligible: reasons.length === 0, channel, reasons: [...new Set(reasons)], relevance, signals };
+}
+
+export interface SpotFit {
+  score: number;
+  /** Whether this member is a likely taker at all. Members who do not qualify are never invited. */
+  qualifies: boolean;
+  signals: string[];
+}
+
+/**
+ * How likely a member is to take THIS freed spot, from what they have actually done. Deliberately stricter than the
+ * quiet-class ranking, where living near the studio is enough: a freed spot is one seat and a short window, so a
+ * member qualifies only when their own history says they would come:
+ *  - they usually attend at this hour AND on this weekday (it is their slot); or
+ *  - their favorite instructor is teaching it, even at another time or another studio; or
+ *  - they usually attend at this hour and this is their usual studio;
+ * and they have attended within the last 28 days (someone who has drifted away is a win-back, not a spot-filler).
+ * Score (for ranking only): usual hour 4, usual weekday 2, favorite instructor 4, usual studio 2, recent attendance 1.
+ */
+export function freedSpotFit(ctx: MemberContext, t: { startsAt: Date; locationId: string; instructorId: string | null }, tz: string): SpotFit {
+  const p = ctx.profile;
+  if (!p || p.attended28d <= 0) return { score: 0, qualifies: false, signals: [] };
+  const local = localParts(t.startsAt, tz);
+  const hour = p.preferredHours.includes(local.hour);
+  const weekday = p.preferredWeekdays.includes(local.weekday);
+  const instructor = Boolean(t.instructorId && p.preferredInstructorIds.includes(t.instructorId));
+  const studio = (ctx.preferredLocationId ?? p.preferredLocationId) === t.locationId;
+  const signals: string[] = [];
+  if (hour && weekday) signals.push("usually attends this day and hour");
+  else if (hour) signals.push("usually attends at this hour");
+  else if (weekday) signals.push("usually attends on this weekday");
+  if (instructor) signals.push("favorite instructor is teaching");
+  if (studio) signals.push("usual studio");
+  signals.push("attended in the last 28 days");
+  const score = (hour ? 4 : 0) + (weekday ? 2 : 0) + (instructor ? 4 : 0) + (studio ? 2 : 0) + 1;
+  return { score, qualifies: (hour && weekday) || instructor || (hour && studio), signals };
 }
 
 /** Deterministic 0-99 bucket for holdout assignment: reproducible and auditable. */

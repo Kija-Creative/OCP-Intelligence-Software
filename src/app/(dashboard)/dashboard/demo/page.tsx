@@ -4,7 +4,7 @@ import { listEnrollmentCandidates } from "@/modules/demo/tools";
 import { Badge, Card, Field, Notice, PageHeader, inputClass, tableClass } from "@/components/shared/ui";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { formatLocal } from "@/lib/time";
-import { attendAction, bookAction, heldAction, schedulerAction } from "./actions";
+import { attendAction, bookAction, heldAction, lateCancelAction, schedulerAction } from "./actions";
 import { ScrollRegion } from "@/components/shared/scroll-region";
 
 export const metadata = { title: "Demonstration tools" };
@@ -34,6 +34,15 @@ export default async function DemoToolsPage({ searchParams }: { searchParams: Pr
   type Pair = { member_id: string; first_name: string; class_id: string; name: string | null; location: string; starts_at: Date };
   const bookPairs = (await ctx.db.query<Pair>(pairSql(false), [ctx.org.id, ctx.now.toISOString()])).rows;
   const heldPairs = (await ctx.db.query<Pair>(pairSql(true), [ctx.org.id, ctx.now.toISOString()])).rows;
+
+  // Upcoming classes (2 to 24 hours away) with someone booked: a late cancellation here leaves a spot to offer.
+  const cancelable = (await ctx.db.query<{ id: string; name: string | null; location: string; starts_at: Date; confirmed: number; capacity: number }>(
+    `select cl.id, ct.name, l.name as location, cl.starts_at, cl.bookable_capacity as capacity,
+            (select count(*)::int from reservations r where r.class_id = cl.id and r.status = 'confirmed') as confirmed
+       from classes cl join locations l on l.id = cl.location_id left join class_types ct on ct.id = cl.class_type_id
+      where cl.organization_id = $1 and cl.status = 'scheduled' and cl.starts_at between $2::timestamptz + interval '2 hours' and $2::timestamptz + interval '24 hours'
+        and exists (select 1 from reservations r where r.class_id = cl.id and r.status = 'confirmed')
+      order by cl.starts_at, l.name limit 30`, [ctx.org.id, ctx.now.toISOString()])).rows;
 
   return (
     <>
@@ -79,7 +88,20 @@ export default async function DemoToolsPage({ searchParams }: { searchParams: Pr
           </div>
         </Card>
 
-        <Card title="4 · Run the scheduler now">
+        <Card title="4 · A member cancels late or calls in">
+          <p className="mb-3 text-muted">One booked member is marked as a late cancellation. Nobody is penalised: the spot is offered to members who might fill it, for bonus stamps, as a draft under Campaigns.</p>
+          <form action={lateCancelAction} className="flex flex-wrap items-end gap-3" data-testid="form-late-cancel">
+            <Field label="Upcoming class (2 to 24 hours away)" htmlFor="lc">
+              <select id="lc" name="classId" className={inputClass} disabled={cancelable.length === 0}>
+                {cancelable.length === 0 ? <option value="">None available</option> : cancelable.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name ?? "Class"} · {c.location} · {formatLocal(c.starts_at, ctx.org.tz)} ({c.confirmed}/{c.capacity} booked)</option>))}
+              </select>
+            </Field>
+            <SubmitButton variant="secondary" pendingLabel="Simulating…">Simulate late cancellation</SubmitButton>
+          </form>
+        </Card>
+
+        <Card title="5 · Run the scheduler now">
           <form action={schedulerAction}><SubmitButton pendingLabel="Running…">Run scheduler</SubmitButton></form>
         </Card>
       </div>

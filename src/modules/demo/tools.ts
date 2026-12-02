@@ -98,6 +98,25 @@ export async function simulateClassHeld(db: Database, input: { organizationId: s
   });
 }
 
+/**
+ * "A member called in (or canceled late online) to cancel": one confirmed reservation becomes `late_canceled` right now.
+ * Nothing is punished here; the scheduler then drafts a freed-spot offer exactly as it would after a real sync.
+ */
+export async function simulateLateCancellation(db: Database, input: { organizationId: string; classId: string; now?: Date }): Promise<{ reservationId: string; memberId: string }> {
+  await assertDemoOrg(db, input.organizationId);
+  const now = input.now ?? new Date();
+  return db.transaction(async (tx) => {
+    const cls = await tx.query<{ starts_at: Date; status: string }>("select starts_at, status from classes where id = $1 and organization_id = $2", [input.classId, input.organizationId]);
+    if (!cls.rows[0] || cls.rows[0].status !== "scheduled" || cls.rows[0].starts_at <= now) throw new Error("That class is not upcoming");
+    const r = await tx.query<{ id: string; member_id: string }>(
+      "select id, member_id from reservations where class_id = $1 and organization_id = $2 and status = 'confirmed' order by booked_at desc limit 1 for update", [input.classId, input.organizationId]);
+    if (!r.rows[0]) throw new Error("That class has no confirmed reservation to cancel");
+    await tx.query("update reservations set status = 'late_canceled', canceled_at = $2 where id = $1", [r.rows[0].id, now.toISOString()]);
+    await audit(tx, { organizationId: input.organizationId, actor: SYSTEM, action: "demo.simulate_late_cancel", entityType: "class", entityId: input.classId });
+    return { reservationId: r.rows[0].id, memberId: r.rows[0].member_id };
+  });
+}
+
 /** Runs the recurring schedule for this organization right now (what the cron tick does). */
 export async function runSchedulerNow(db: Database, organizationId: string, now = new Date()) {
   await assertDemoOrg(db, organizationId);

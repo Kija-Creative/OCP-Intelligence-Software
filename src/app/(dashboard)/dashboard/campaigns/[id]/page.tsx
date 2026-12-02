@@ -254,7 +254,7 @@ export default async function CampaignDetailPage({ params, searchParams }: { par
               <ScrollRegion className={tableClass.wrap}>
                 <table className={tableClass.table}>
                   <caption className="sr-only">Recipient preview with the reason and ranking signals for each member</caption>
-                  <thead><tr>{["Member", "Outcome", "Why", "Ranking signals", "Channel", ...(c.objective === "win_back" ? ["Suggested class"] : [])].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
+                  <thead><tr>{["Member", "Outcome", "Why", "Ranking signals", "Channel", ...(c.objective === "last_minute_vacancy" ? ["Invited in"] : []), ...(c.objective === "win_back" ? ["Suggested class"] : [])].map((h) => <th key={h} scope="col" className={tableClass.th}>{h}</th>)}</tr></thead>
                   <tbody>
                     {recipients.rows.map((r) => (
                       <tr key={r.id}>
@@ -272,6 +272,7 @@ export default async function CampaignDetailPage({ params, searchParams }: { par
                           {r.signals.length > 0 ? <>{r.signals.join(", ")}<div className="text-sm text-muted">score {r.relevance}</div></> : r.matchScore !== null ? <span>match score {r.matchScore}</span> : <span className="text-muted">None</span>}
                         </td>
                         <td className={tableClass.td}>{r.channel ? (r.channel === "sms" ? "SMS" : "Email") : <span className="text-muted">None</span>}</td>
+                        {c.objective === "last_minute_vacancy" && <td className={tableClass.td}>{r.wave !== null ? `Wave ${r.wave}${r.wave === 1 ? " (first)" : ""}` : <span className="text-muted">Not invited</span>}</td>}
                         {c.objective === "win_back" && <td className={tableClass.td}>{r.suggestedClass ? <Link className="text-brand underline" href={`/dashboard/classes/${r.suggestedClass.id}`}>{r.suggestedClass.label}</Link> : <span className="text-muted">None</span>}</td>}
                       </tr>
                     ))}

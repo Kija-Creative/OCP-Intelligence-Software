@@ -14,13 +14,14 @@ OCP Intelligence is a **complete, tested demonstration build** of Phases A–D p
 |---|---|
 | `npm run lint` | clean |
 | `npm run typecheck` | clean |
-| `npm run test` (PGlite) | **33 files, 748 tests pass** |
-| Same suite on **real Postgres 16** (`TEST_DATABASE_URL`) | **748 / 748 pass** (re-run on the final tree against a local throwaway Postgres 16) |
+| `npm run test` (PGlite) | **36 files, 796 tests pass** |
+| Same suite on **real Postgres 16** (`TEST_DATABASE_URL`) | **796 / 796 pass** (re-run on the final tree against a local throwaway Postgres 16) |
 | `npm run build` | exit 0, 45 routes |
 | `npm audit` | 0 vulnerabilities |
 | Playwright `workflow.spec` (15-step journey) | pass, desktop |
 | Playwright `layout.spec` | 12 / 12 pass (20 staff routes + member + public, desktop and Pixel 7, no horizontal overflow, no internal product name on any page) |
 | Playwright `branding.spec` (logo setting) | pass, desktop |
+| Playwright `freed-spot.spec` | pass, desktop |
 | Playwright `a11y.spec` (axe-core WCAG 2.1 A/AA) | 4 / 4 pass (every staff route, member portal, public pages; desktop and mobile) after fixing one finding |
 
 Detailed commands and coverage map: `TESTING.md`.
@@ -32,7 +33,7 @@ Detailed commands and coverage map: `TESTING.md`.
 | **B Functional demo** | management dashboard (overview, studios, classes, members, retention, loyalty, rewards desk, revenue, reports + CSV exports, settings), member portal (card, rewards, redeem with QR token, history, preferences, wallet preview), public enrollment, loyalty engine, redemption, occupancy analytics, explainable retention score | ✅ done |
 | **C Automation** | campaigns (create, preview eligibility, approve, send via mock), quiet-class detection and auto-drafts (manual approval), win-back, consent/suppression/frequency/quiet-hours enforced at send time, holdouts, attribution + lift with CI and reliability labels, durable job queue + `/api/cron/tick`, templates, automations page, operator job dashboard | ✅ done |
 | **D Integrations** | Arketa read-only provider (mapping unverified), sync engine (checkpointed, resumable, dead-letter), CSV import, Resend + Twilio adapters (signature verification, mock-by-default gating), Apple PassKit (signed pass, web service, APNs) and Google Wallet (JWT) | ✅ built and tested with doubles; ❌ **no live verification** |
-| **E Expansion** | intro-offer conversion, referral engine, last-minute vacancy alerts, detailed financial analysis, richer multi-tenant branding | ❌ **not built.** `evaluate_intro_offers` and `evaluate_referrals` jobs exist as stubs that report `skipped` (shown as "skipped", never as success); the referrals page is a labelled stub. Basic revenue/cost reporting and per-org branding (name, colours, support contact) exist. |
+| **E Expansion** | intro-offer conversion, referral engine, last-minute vacancy alerts, detailed financial analysis, richer multi-tenant branding | 🟡 **partly built:** last-minute vacancy is built as **freed-spot offers** (below). **Not built:** intro-offer conversion, referrals, detailed financial analysis. `evaluate_intro_offers` and `evaluate_referrals` jobs exist as stubs that report `skipped` (shown as "skipped", never as success); the referrals page is a labelled stub. Basic revenue/cost reporting and per-org branding (name, colours, support contact) exist. |
 | **F Validation** | full test gates, real-Postgres run, e2e, responsive layout, axe accessibility | ✅ done (see gaps below) |
 | **G Deployment readiness** | `vercel.json` (cron every 5 min), `.github/workflows/ci.yml`, `.env.example`, `DEPLOYMENT.md`, `docs/ACTIVATION.md`, org bootstrap script (`npm run org:create`) | ✅ prepared; ❌ **nothing deployed, no deployment claimed** |
 
@@ -43,12 +44,14 @@ Modelled on the owner's reference reel: never discount, reward consistency.
 3. **Quiet-class push with double stamps**: built (hourly `evaluate_quiet_classes`, bonus only for invited members). NEW: **Week at a glance** grid on the Classes page (start times by day, dots for spots, amber for quiet classes).
 Gaps against the reel: the win-back wording is the standard template, not the reel's one-liner; the stamp card is a web page, not a wallet pass; no live studio data until the Arketa mappings are verified, so every date and class availability shown is synthetic.
 
+4. **Freed-spot offers** (idea from the owners): NEW. A late cancellation or call-in cancellation drafts a "Spot opened" offer (double stamps for invitees, never the canceler, skipped when there is a waitlist). Invitees are likely takers only (their usual day and hour, or their favorite instructor is teaching, recently active), ranked best first and invited in waves until it is too late to book. Approval is manual by default; an administrator may switch on automatic sending (Settings → Occupancy, off by default). This also delivers the "last-minute vacancy alert" from Phase E. The app cannot waive late-cancel fees (it never writes to Arketa); that is an Arketa policy. Detection depends on an UNVERIFIED Arketa mapping (late-cancel flag or cancellation time).
+
 ## Branding (client-facing identity)
 * "OCP Intelligence" is **internal only**. Page titles, headers, sign-in, member portal, enrollment page and message links now use the studio's own identity (`BrandMark`: logo when configured, otherwise the studio name). An e2e check fails if the product name appears on any staff, member or public page.
 * **The OCP logo has not been applied because the file was not available** (website unreachable; no logo in any accessible repository). Nothing was drawn or approximated. Drop it at `public/brand/ocp-logo.svg` (or `.png` / `.webp`) and rebuild, or set Settings → Branding → Logo. Details and the remaining logo-less surfaces (Apple pass artwork, favicon): `docs/BRANDING.md`.
 
 ## Next actionable task
-Phase E (unblocked, needs no credentials): intro-offer conversion tracking → referral engine → vacancy alerts → financial analysis. Start with migrations (referral / intro-offer / vacancy tables are not in the schema yet), then module services, jobs, UI, tests. Do not claim Phase E from the existing job stubs.
+Phase E (unblocked, needs no credentials): intro-offer conversion tracking → referral engine → financial analysis (vacancy alerts are done as freed-spot offers). Start with migrations (referral and intro-offer tables are not in the schema yet), then module services, jobs, UI, tests. Do not claim Phase E from the existing job stubs.
 
 ## Known issues and gaps
 * **Arketa mappings unverified.** Do not enable `LIVE_ARKETA_ENABLED` until each mapping in `src/modules/arketa/mapping.ts` is checked against the real spec and a read-only `probe()` (returns key names only) has been run against a real account.

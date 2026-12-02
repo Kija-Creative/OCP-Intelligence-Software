@@ -3,7 +3,7 @@ import { createRng } from "@/lib/random";
 import { processPendingAttendance, redeemReward } from "@/modules/loyalty/service";
 import { evaluateMemberRisk } from "@/modules/retention/service";
 import { snapshotOccupancy } from "@/modules/occupancy/service";
-import { evaluateQuietClasses, evaluateWinBack } from "@/modules/campaigns/service";
+import { evaluateFreedSpots, evaluateQuietClasses, evaluateWinBack } from "@/modules/campaigns/service";
 import { seedDemoData, type SeedOptions, type SeedResult } from "./demo-data";
 
 export interface DemoSeedResult extends SeedResult {
@@ -50,6 +50,7 @@ export async function seedDemoDataset(db: Database, opts: SeedOptions): Promise<
   // The scheduler's quiet-class job: drafts campaigns (pending approval, nothing sent) for under-booked classes ahead.
   await evaluateQuietClasses(db, { organizationId: orgId, now: opts.now });
   await evaluateWinBack(db, { organizationId: orgId, now: opts.now });
+  await evaluateFreedSpots(db, { organizationId: orgId, now: opts.now });
 
   return { ...seeded, loyalty: { stampsAwarded: awarded, rewardsIssued: issued, rewardsRedeemed: redeemed } };
 }

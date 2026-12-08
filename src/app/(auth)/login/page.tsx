@@ -50,8 +50,13 @@ async function LoginPanel() {
   return (
     <div className="space-y-4">
       <Notice tone="warn" title="Demonstration mode">
-        No authentication provider is configured, so you can sign in as a seeded <strong>demo</strong> account. All data is synthetic. This screen never appears in a production deployment.
+        No authentication provider is configured, so you can sign in as a seeded <strong>demo</strong> account. All data is synthetic. This screen appears only on demonstration deployments and disappears once real sign-in is configured.
       </Notice>
+      {rows.length === 0 && (
+        <Notice tone="bad" title="The demonstration data has not been created">
+          The demo database is empty and this deployment is not allowed to create it. An administrator must set <code>ALLOW_DEMO_RESET=true</code> in the deployment&apos;s environment variables and redeploy. (Never set it on a deployment that holds real data.)
+        </Notice>
+      )}
       <ul className="space-y-3">
         {rows.map((u) => (
           <li key={u.id} className="rounded-2xl border border-line bg-card p-4 shadow-sm">

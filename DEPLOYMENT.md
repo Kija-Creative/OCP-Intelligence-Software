@@ -10,7 +10,7 @@
 | Data | synthetic demo seed | synthetic seed only (`ALLOW_DEMO_RESET`) or empty | **real data only, never the demo seed** |
 | Messaging | mocks | mocks | mocks until activation, then live per `docs/ACTIVATION.md` |
 | Arketa | mock | mock | `mock` → read-only `live` after activation |
-Never set `DEMO_MODE` or `ALLOW_DEMO_RESET` on production.
+Never set `DEMO_MODE` or `ALLOW_DEMO_RESET` on a deployment that holds real data (a demonstration-only deployment, see the quick preview below, is the exception).
 
 ## 1. Repository
 The source is in `https://github.com/Kija-Creative/OCP-Intelligence-Software` (branch `main`, full history).
@@ -44,10 +44,12 @@ For design review only (synthetic data, mock providers, resets on cold start).
 | Variable | Value |
 |---|---|
 | `DEMO_MODE` | `true` (a production build only offers demo sign-in with this) |
+| `ALLOW_DEMO_RESET` | `true` (**required**: without it the app refuses to create the demo data, and the sign-in page lists no accounts) |
 | `APP_ENCRYPTION_KEY` | generate your own: `openssl rand -base64 48` |
 | `CRON_SECRET` | generate your own: `openssl rand -hex 32` |
 | `NEXT_PUBLIC_APP_URL` | the deployment's `https://` URL (set after the first deploy, then redeploy) |
 
+`DEMO_MODE` and `ALLOW_DEMO_RESET` belong only on a demonstration deployment like this one. Never set them on a deployment that holds real data.
 Do **not** set `DATABASE_URL` or any Supabase variable (they switch the app to real auth and a real database), `MESSAGING_ENABLED`, or any `LIVE_*` flag.
 3. **Keep Deployment Protection on** (Vercel Authentication). Demo sign-in has no password: anyone who can open the URL becomes "Demo Owner" of the synthetic data.
 4. **Plan check:** `vercel.json` schedules the scheduler every 5 minutes. A Hobby project rejects that and the deployment fails; use a Pro team, or change the schedule to once a day.

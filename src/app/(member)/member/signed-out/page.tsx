@@ -65,7 +65,7 @@ export default async function SignedOutPage({ searchParams }: { searchParams: Pr
       {demoMode && (
         <section aria-labelledby="demo-h" className="space-y-3 rounded-2xl border-2 border-dashed border-warn bg-[#fdf1dc] p-4">
           <h2 id="demo-h" className="flex flex-wrap items-center gap-2 text-xl font-extrabold uppercase tracking-wide text-[#6b3d03]">Demo members <ModeBadge mode="demo" /></h2>
-          <p className="text-base">Demonstration mode only: pick a made-up member to explore the portal without a link. This list never appears in a real deployment.</p>
+          <p className="text-base">Demonstration mode only: pick a made-up member to explore the portal without a link. This list appears only on demonstration deployments, never once real sign-in is configured.</p>
           {demoMembers.length === 0 ? (
             <p className="text-base font-semibold">No enrolled demo members were found.</p>
           ) : (

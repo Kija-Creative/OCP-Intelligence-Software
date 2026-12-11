@@ -29,10 +29,11 @@ Open `/login` and pick a demo account (Owner, Administrator, Manager, Front desk
 | `npm run test:e2e` | Playwright (desktop + mobile: workflow, responsive layout, axe accessibility) against the production build in demo mode (`npm run build` first; `PW_CHROMIUM_PATH` selects an installed Chromium). See `TESTING.md` |
 | `npm run db:migrate` · `db:seed` · `db:reset` | migrations; synthetic seed (development only); rebuild local demo DB |
 | `npm run org:create` | bootstrap a real tenant (production first-run / new customer) |
+| `npm run import:csv` · `program:activate` · `staff:add` · `messaging:set` | beta tools: load a member cohort from CSV exports, take the loyalty program live, add staff, switch email to live. Runbook: `docs/BETA.md` |
 | `npm run job:run` | worker entry for the durable job queue |
 
 ## Documentation map
-`IMPLEMENTATION_STATUS.md` (read first) · `CLAUDE.md` (project rules) · `ARCHITECTURE.md` · `DATABASE.md` · `INTEGRATIONS.md` · `BUSINESS_RULES.md` · `SECURITY.md` · `TESTING.md` · `DEPLOYMENT.md` · `COST_MODEL.md` · `docs/` (retention playbook, branding and naming, staff guide, activation checklist, pilot plan, CSV formats, executive reporting).
+`IMPLEMENTATION_STATUS.md` (read first) · `CLAUDE.md` (project rules) · `ARCHITECTURE.md` · `DATABASE.md` · `INTEGRATIONS.md` · `BUSINESS_RULES.md` · `SECURITY.md` · `TESTING.md` · `DEPLOYMENT.md` · `COST_MODEL.md` · `docs/` (beta runbook, retention evidence, retention playbook, branding and naming, staff guide, activation checklist, pilot plan, CSV formats, executive reporting).
 
 ## Safety posture
 No real customer messages, no writes to Arketa, no purchases, no real member data during development. Live behaviour requires explicit configuration: `LIVE_ARKETA_ENABLED`, `MESSAGING_ENABLED` + a live connection + credentials (+ the per-organization promotional switch), `WALLET_LIVE_ENABLED` + credentials.

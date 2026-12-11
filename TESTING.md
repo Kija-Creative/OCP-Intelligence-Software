@@ -12,8 +12,8 @@ plus the Playwright suites below and a run of the integration suite on **real Po
 
 | Layer | Command | What it runs on | Files / tests |
 |---|---|---|---|
-| Unit + integration | `npm run test` | Vitest, embedded **PGlite** (real Postgres in WASM, in-process, no setup) | 36 files, **796 tests** |
-| Same suite, real Postgres | `TEST_DATABASE_URL=postgres://… npm run test:pg` | Postgres 16, one throwaway database per test file | the same 796 tests |
+| Unit + integration | `npm run test` | Vitest, embedded **PGlite** (real Postgres in WASM, in-process, no setup) | 37 files, **808 tests** |
+| Same suite, real Postgres | `TEST_DATABASE_URL=postgres://… npm run test:pg` | Postgres 16, one throwaway database per test file | the same 808 tests |
 | End-to-end | `npm run build && npm run test:e2e` | Playwright against the **production build** (`next start -p 3100`) in demonstration mode | 5 specs, 19 test runs (desktop + mobile) |
 | Dependencies | `npm audit` | | 0 vulnerabilities |
 
@@ -57,7 +57,7 @@ npx playwright test workflow.spec.ts --project=desktop
 | Wallet | `integration/wallet` (20): PassKit web service, signature verification against OpenSSL, APNs push, Google Wallet JWT |
 | Security | `integration/security` (35): cross-tenant read/insert/update/delete, org-move, dual-role users, deactivation, anon role, context leakage; every tenant table has RLS and an org index |
 | Reporting and exports | `integration/reporting-*` (185 across five files), `unit/reporting-format` (4): dashboards, permission scoping, audited CSV exports |
-| Settings / operations | `integration/settings` (48), `organizations` (6), `demo-tools` (5), `migrations` (3), `unit/logging` (4), `unit/branding` (23: logo reference validation, client-facing links carry no product name) |
+| Settings / operations | `integration/beta-tools` (12: CSV cohort import, staff, program activation, messaging switch), `integration/settings` (48), `organizations` (6), `demo-tools` (5), `migrations` (3), `unit/logging` (4), `unit/branding` (23: logo reference validation, client-facing links carry no product name) |
 
 ## Not covered (be honest)
 * No test has ever talked to a live Arketa, Supabase, Vercel, Resend, Twilio, Apple Wallet or Google Wallet service. Those paths are verified against doubles, fixtures and locally generated certificates/keys only.

@@ -14,8 +14,8 @@ OCP Intelligence is a **complete, tested demonstration build** of Phases A–D p
 |---|---|
 | `npm run lint` | clean |
 | `npm run typecheck` | clean |
-| `npm run test` (PGlite) | **36 files, 796 tests pass** |
-| Same suite on **real Postgres 16** (`TEST_DATABASE_URL`) | **796 / 796 pass** (re-run on the final tree against a local throwaway Postgres 16) |
+| `npm run test` (PGlite) | **37 files, 808 tests pass** |
+| Same suite on **real Postgres 16** (`TEST_DATABASE_URL`) | **808 / 808 pass** (re-run on the final tree against a local throwaway Postgres 16) |
 | `npm run build` | exit 0, 45 routes |
 | `npm audit` | 0 vulnerabilities |
 | Playwright `workflow.spec` (15-step journey) | pass, desktop |
@@ -45,6 +45,9 @@ Modelled on the owner's reference reel: never discount, reward consistency.
 Gaps against the reel: the win-back wording is the standard template, not the reel's one-liner; the stamp card is a web page, not a wallet pass; no live studio data until the Arketa mappings are verified, so every date and class availability shown is synthetic.
 
 4. **Freed-spot offers** (idea from the owners): NEW. A late cancellation or call-in cancellation drafts a "Spot opened" offer (double stamps for invitees, never the canceler, skipped when there is a waitlist). Invitees are likely takers only (their usual day and hour, or their favorite instructor is teaching, recently active), ranked best first and invited in waves until it is too late to book. Approval is manual by default; an administrator may switch on automatic sending (Settings → Occupancy, off by default). This also delivers the "last-minute vacancy alert" from Phase E. The app cannot waive late-cancel fees (it never writes to Arketa); that is an Arketa policy. Detection depends on an UNVERIFIED Arketa mapping (late-cancel flag or cancellation time).
+
+## Beta tooling (a real, working version for a chosen group of members)
+Added for beta testing with real members, all runnable from PowerShell and covered by tests (`tests/integration/beta-tools.test.ts`): `npm run import:csv` (loads a cohort from Arketa CSV exports; only people in `clients.csv` are imported), `program:activate` (a draft program cannot be edited or joined, so it must be taken live with real rewards and terms), `staff:add`, `messaging:set` (email mock/live), a working `job:run`, and `scripts/use-database.ps1` (hidden entry of the database address). Smoke-tested end to end on a real Postgres 16: migrate, organization, import with rejections reported, program activation, staff, and the app booting in non-demo mode (health `database: pg`, `data: live`, enrollment page showing the real rewards, identical response for a listed member and a stranger). **Not verified:** sign-in against a live Supabase project, live Resend delivery, and the Arketa API. Full steps and limits: `docs/BETA.md`. What a beta can and cannot prove: `docs/RETENTION_EVIDENCE.md`.
 
 ## Branding (client-facing identity)
 * "OCP Intelligence" is **internal only**. Page titles, headers, sign-in, member portal, enrollment page and message links now use the studio's own identity (`BrandMark`: logo when configured, otherwise the studio name). An e2e check fails if the product name appears on any staff, member or public page.

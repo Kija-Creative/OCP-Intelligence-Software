@@ -16,7 +16,11 @@
     "db:seed": "tsx --conditions=react-server scripts/db-seed.ts",
     "db:reset": "tsx --conditions=react-server scripts/db-reset.ts",
     "job:run": "tsx --conditions=react-server scripts/run-jobs.ts",
-    "org:create": "tsx --conditions=react-server scripts/bootstrap-org.ts"
+    "org:create": "tsx --conditions=react-server scripts/bootstrap-org.ts",
+    "import:csv": "tsx --conditions=react-server scripts/import-csv.ts",
+    "staff:add": "tsx --conditions=react-server scripts/add-staff.ts",
+    "messaging:set": "tsx --conditions=react-server scripts/set-messaging.ts",
+    "program:activate": "tsx --conditions=react-server scripts/activate-program.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

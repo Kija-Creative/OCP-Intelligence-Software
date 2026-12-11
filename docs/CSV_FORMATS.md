@@ -12,4 +12,6 @@ For data the Arketa API cannot provide (for example an authorised **attendance r
 | purchases | `external_id`, `purchased_at`, `kind` (`drop_in`/`class_pack`/`intro_offer`/`membership`/`retail`/`gift_card`/`other`), `amount_cents` | `client_external_id`, `location_external_id`, `description`, `refunded_cents`, `class_credits` |
 | memberships | `external_id`, `client_external_id`, `type` (`unlimited`/`class_pack`/`intro_offer`/`drop_in`/`none`/`other`), `status` (`active`/`frozen`/`canceled`/`expired`/`none`) | `plan_name`, `started_at`, `ends_at`, `credits_remaining`, `price_cents` |
 
+**Importing:** `npm run import:csv -- --org <slug> --dir <folder> --checked-in-means-verified` reads `locations.csv`, `rooms.csv`, `clients.csv`, `classes.csv`, `reservations.csv`, `memberships.csv` and `purchases.csv` from the folder. `--checked-in-means-verified` treats every `checked_in` row as a verified check-in (use it when the export comes from the studio's own front-desk check-in). Only people listed in `clients.csv` are imported; rows about anyone else are rejected and listed.
+
 Import order: locations → rooms → clients → classes → reservations → memberships → purchases. Attendance is only credited toward loyalty when `attendance_verified` is `true` (an unmarked row is treated as unverified). Import never changes consent, exclusions or loyalty data.

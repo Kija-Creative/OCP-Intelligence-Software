@@ -12,6 +12,8 @@
 | Arketa | mock | mock | `mock` → read-only `live` after activation |
 Never set `DEMO_MODE` or `ALLOW_DEMO_RESET` on a deployment that holds real data (a demonstration-only deployment, see the quick preview below, is the exception).
 
+> **Real beta with real members (Supabase, live email, CSV data):** follow `docs/BETA.md`. The sections below are the general reference.
+
 ## 1. Repository
 The source is in `https://github.com/Kija-Creative/OCP-Intelligence-Software` (branch `main`, full history).
 ```bash
